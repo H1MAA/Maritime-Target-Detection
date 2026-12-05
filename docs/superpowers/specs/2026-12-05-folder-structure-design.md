@@ -40,7 +40,8 @@ Maritime-Target-Detection/
 ├── notebooks/           01_eda.ipynb, 02_error_analysis.ipynb — exploration/presentation only
 ├── tests/               unit tests for conversion, split, metrics
 ├── data/                (git-ignored except splits/)
-│   ├── raw/             downloaded archives + extracted originals
+│   ├── raw/             downloaded archives (scripts/download_data.sh)
+│   ├── extracted/       extracted originals (SeaShips7000/, mods/)
 │   ├── processed/       converted datasets (YOLO/COCO)
 │   └── splits/          train/val/test id lists — COMMITTED for reproducibility
 ├── runs/                (git-ignored) training/eval outputs per experiment
