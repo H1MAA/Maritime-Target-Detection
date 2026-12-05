@@ -1,0 +1,56 @@
+[project]
+name = "maritime-target-detection"
+version = "0.1.0"
+description = "CVOD01 - Small and distant maritime target detection in RGB imagery/video (SeaShips, MODS/MODD2)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # Deep learning (CUDA 13.2 wheels, see [tool.uv.sources]). Pinned to the versions already
+    # in the local uv cache (shared with another project) so nothing is re-downloaded.
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    # Detection / small-object tooling (preliminary - final detector choice pending)
+    "ultralytics>=8.3",        # YOLO baselines + RT-DETR; AGPL-3.0, fine for this assignment
+    "sahi>=0.11",              # slicing-aided inference for small objects
+    "supervision>=0.25",       # annotation, metrics helpers, ByteTrack, video I/O
+    "pycocotools>=2.0.8",      # COCO-style mAP incl. small/medium/large breakdown
+    # Data, augmentation, analysis
+    "albumentations>=2.0",
+    "opencv-python>=4.10",
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "scikit-learn>=1.5",       # sequence-aware split (frame clustering), threshold analysis
+    "imagehash>=4.3",          # near-duplicate / adjacent-frame grouping to avoid split leakage
+    "pillow>=10.0",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    # Utilities
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "huggingface-hub>=0.26",   # SeaShips(7000) mirror download
+    "tensorboard>=2.17",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=6.29",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[tool.uv]
+package = false   # flip to a src/ package once the folder structure is agreed
+
+[tool.uv.sources]
+# CUDA builds of torch/torchvision (PyPI only ships CPU wheels on Windows).
+# cu132 matches the installed NVIDIA driver (CUDA 13.2).
+torch = [{ index = "pytorch-cu132" }]
+torchvision = [{ index = "pytorch-cu132" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

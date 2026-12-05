@@ -1,0 +1,30 @@
+# Python / env
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Data: everything except the versioned split lists
+data/*
+!data/splits/
+!data/splits/**
+
+# Training outputs and weights
+runs/
+weights/
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# Assignment brief (kept locally, not distributed)
+docs/assignment/*.pdf
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
