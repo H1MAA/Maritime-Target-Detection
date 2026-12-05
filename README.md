@@ -42,7 +42,14 @@ docs/         literature review, design notes
 
 ## Usage
 
-_TBD_
+```bash
+# 1. VOC -> YOLO labels (data/processed/seaships/{images,labels}) + COCO json + EDA tables
+uv run python scripts/prepare_data.py --config configs/data/seaships.yaml
+# 2. EDA figures (reports/figures/eda_seaships/), samples and reports/tables/eda_seaships_summary.md
+uv run python scripts/eda.py --config configs/data/seaships.yaml
+# tests
+uv run pytest
+```
 
 ## Results
 
