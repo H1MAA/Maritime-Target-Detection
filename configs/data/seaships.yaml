@@ -1,0 +1,13 @@
+# SeaShips(7000) - primary development dataset (VOC format, 1920x1080)
+name: seaships
+root: data/extracted/SeaShips7000      # contains Annotations/, JPEGImages/, ImageSets/Main/
+out_dir: data/processed/seaships       # YOLO images/ + labels/, annotations/all.json, EDA tables
+classes:                               # order defines YOLO class ids (0..5) and COCO ids (1..6)
+  - ore carrier
+  - bulk cargo carrier
+  - general cargo ship
+  - container ship
+  - fishing boat
+  - passenger ship
+eda:
+  input_sizes: [640, 1280]             # network input sizes to evaluate target sizes at
