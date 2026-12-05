@@ -37,8 +37,18 @@ dev = [
     "ruff>=0.6",
 ]
 
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mtd"]
+
 [tool.uv]
-package = false   # flip to a src/ package once the folder structure is agreed
+package = true   # installs src/mtd in editable mode on `uv sync`
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.uv.sources]
 # CUDA builds of torch/torchvision (PyPI only ships CPU wheels on Windows).
