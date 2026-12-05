@@ -28,6 +28,7 @@ dependencies = [
     "tqdm>=4.66",
     "huggingface-hub>=0.26",   # SeaShips(7000) mirror download
     "tensorboard>=2.17",
+    "tabulate>=0.10.0",
 ]
 
 [dependency-groups]
