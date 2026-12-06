@@ -1,0 +1,20 @@
+# Pipeline smoke test (minutes, any GPU): 1 epoch on 5% of train at 640. Not a result.
+name: smoke
+data: configs/data/seaships.yaml
+class_agnostic: true
+model:
+  framework: ultralytics
+  weights: yolo26s.pt
+train:
+  imgsz: 640
+  epochs: 1
+  fraction: 0.05
+  batch: 8
+  workers: 4
+  seed: 0
+  plots: false
+eval:
+  imgsz: 640
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1

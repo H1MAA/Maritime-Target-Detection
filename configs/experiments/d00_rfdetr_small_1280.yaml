@@ -1,0 +1,23 @@
+# OPTIONAL comparison (decide after the YOLO baseline): RF-DETR Small, Apache-2.0 DETR.
+# Needs `uv sync --extra detr`. Resolution must be divisible by 32; lower to 1024/896 if OOM.
+name: d00_rfdetr_small_1280
+data: configs/data/seaships.yaml
+class_agnostic: true
+model:
+  framework: rfdetr
+  weights: rfdetr-small           # rfdetr-nano | rfdetr-small | rfdetr-medium | rfdetr-base | rfdetr-large
+train:                            # passed as-is to RFDETR.train()
+  resolution: 1280
+  epochs: 50
+  batch_size: 4
+  grad_accum_steps: 4             # effective batch 16
+  lr: 1.0e-4
+  seed: 0
+  checkpoint_interval: 10
+  early_stopping: true
+eval:
+  imgsz: 1280
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1
+  min_precision: null

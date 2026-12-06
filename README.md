@@ -59,6 +59,29 @@ uv run python scripts/make_split.py --config configs/data/seaships.yaml
 uv run pytest
 ```
 
+### Training and evaluation
+
+One YAML per experiment in `configs/experiments/` (a row of the ablation table); outputs go to
+`runs/<name>/` (weights, `experiment.yaml`, `env.json`, `eval/<split>/`).
+
+```bash
+# pipeline check (~2 min): 1 epoch on 5% of train
+uv run python scripts/train.py --config configs/experiments/smoke.yaml
+# baseline: YOLO26s, class-agnostic, 1280 input; then its 640-input ablation
+uv run python scripts/train.py    --config configs/experiments/e00_yolo26s_1280.yaml
+uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml   # val
+uv run python scripts/train.py    --config configs/experiments/e01_yolo26s_640.yaml
+uv run python scripts/evaluate.py --config configs/experiments/e01_yolo26s_640.yaml
+# optional DETR comparison (Apache-2.0 RF-DETR)
+uv sync --extra detr
+uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
+```
+
+`evaluate.py` scores val by default: COCO AP/AP50/AP75, AP and recall per native-pixel size bin
+(√area: tiny < 16, small 16–32, medium 32–96, large > 96), the PR/F1 curve, and the confidence
+threshold selected on val (`threshold_rule: max_f1` or `min_precision`). The held-out test split is
+scored once at the end, with the val threshold: `evaluate.py --split test --final`.
+
 ## Data split
 
 The provided SeaShips ImageSets split is random over video frames: 77% of its test images have a

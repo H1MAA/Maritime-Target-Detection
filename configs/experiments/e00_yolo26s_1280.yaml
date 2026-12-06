@@ -1,0 +1,25 @@
+# Baseline: YOLO26s (COCO-pretrained), class-agnostic, 1280 input, Ultralytics default augmentation.
+# The primary run: 1280 keeps distant ships at a size the stride-8 head can resolve.
+name: e00_yolo26s_1280
+data: configs/data/seaships.yaml
+class_agnostic: true              # one "vessel" class (single_cls); headline metrics per the brief
+model:
+  framework: ultralytics
+  weights: yolo26s.pt             # auto-downloaded
+train:                            # passed as-is to ultralytics model.train()
+  imgsz: 1280
+  epochs: 100
+  patience: 30                    # early stop on val fitness
+  batch: 16                       # ~fits 24 GB at 1280; lower if OOM
+  workers: 8
+  seed: 0
+  deterministic: true
+  cache: false                    # "ram" speeds epochs up (~13 GB RAM at 1280) if the VM has it
+  device: 0
+  plots: true
+eval:
+  imgsz: 1280
+  conf: 0.001                     # keep low scores: the PR curve and AP need them
+  iou_match: 0.5                  # operating-point matching (P/R/F1)
+  threshold_rule: max_f1          # or min_precision (+ min_precision: 0.9)
+  min_precision: null
