@@ -32,6 +32,11 @@ dependencies = [
     "rapidocr-onnxruntime>=1.4.4",
 ]
 
+[project.optional-dependencies]
+detr = [
+    "rfdetr[train]>=1.13",
+]
+
 [dependency-groups]
 dev = [
     "ipykernel>=6.29",
