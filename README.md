@@ -16,8 +16,8 @@ uv sync            # creates .venv, installs torch (cu132) + deps + the `mtd` pa
 ## Data
 
 ```bash
-bash scripts/download_data.sh            # SeaShips(7000) + MODS  (~5.5 GB, resumable)
-WITH_MODD2=1 bash scripts/download_data.sh   # also MODD2 (optional)
+bash scripts/download_data.sh                # SeaShips(7000) + SeaDronesSee (~8.7 GB, resumable)
+WITH_MODS=1 WITH_MODD2=1 bash scripts/download_data.sh   # also MODS / MODD2 (optional)
 ```
 
 Archives go to `data/raw/`, extracted datasets to `data/extracted/`. Only `data/splits/` is versioned.
@@ -25,7 +25,8 @@ Archives go to `data/raw/`, extracted datasets to `data/extracted/`. Only `data/
 | Dataset | Images | Resolution | Labels | Role |
 |---|---|---|---|---|
 | SeaShips(7000) | 7,000 | 1920×1080 | VOC XML, 6 ship classes | train / val / test |
-| MODS | 8,175 stereo pairs (left used) | 1278×958 | JSON, ship / person / other | generalisation only |
+| SeaDronesSee (HF mirror, CC0) | 8,930 train + 1,547 val (test unlabeled) | drone frames, multi-size | YOLO txt + COCO-style jsonl, 5 classes | small-object track |
+| MODS (optional) | 8,175 stereo pairs (left used) | 1278×958 | JSON, ship / person / other | generalisation only |
 
 ## Repository layout
 
@@ -47,7 +48,9 @@ docs/         literature review, design notes
 uv run python scripts/prepare_data.py --config configs/data/seaships.yaml
 # 2. EDA figures (reports/figures/eda_seaships/), samples and reports/tables/eda_seaships_summary.md
 uv run python scripts/eda.py --config configs/data/seaships.yaml
-# 3. OCR the burnt-in camera name + timestamp of every frame (resumable; ~40 min on CPU)
+# 3a. Fresh machine: rebuild the committed split (data/splits/seaships/*.txt) -- no OCR needed
+uv run python scripts/apply_split.py --config configs/data/seaships.yaml
+# 3b. Or re-derive it: OCR the burnt-in camera name + timestamp of every frame (resumable; ~40 min)
 uv run python scripts/ocr_osd.py --config configs/data/seaships.yaml --workers 2
 # 4. Leakage-safe 70/15/15 split by recording -> data/splits/seaships/, dataset.yaml,
 #    reports/tables/split_seaships.md

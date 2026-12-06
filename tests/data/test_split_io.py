@@ -2,7 +2,7 @@ import json
 
 import yaml
 
-from mtd.data.split_io import write_split_files
+from mtd.data.split_io import read_split_lists, write_split_files
 
 COCO = {
     "images": [{"id": 1, "file_name": "000001.jpg"}, {"id": 2, "file_name": "000002.jpg"},
@@ -44,3 +44,19 @@ def test_writes_coco_subset_per_split(tmp_path):
     assert [im["id"] for im in test["images"]] == [2, 3]
     assert [a["id"] for a in test["annotations"]] == [2, 3, 4]
     assert test["categories"] == COCO["categories"]
+
+
+def test_read_split_lists_round_trips_written_lists(tmp_path):
+    processed, splits = setup(tmp_path)
+    write_split_files(processed, splits, ["000003", "000001", "000002"], ["val", "train", "test"],
+                      ["ship"])
+    stems, split = read_split_lists(splits)
+    assert dict(zip(stems, split)) == {"000001": "train", "000002": "test", "000003": "val"}
+
+
+def test_read_split_lists_rejects_an_image_in_two_splits(tmp_path):
+    (tmp_path / "train.txt").write_text("000001\n000002\n")
+    (tmp_path / "test.txt").write_text("000002\n")
+    import pytest
+    with pytest.raises(ValueError, match="000002"):
+        read_split_lists(tmp_path)
