@@ -11,3 +11,17 @@ classes:                               # order defines YOLO class ids (0..5) and
   - passenger ship
 eda:
   input_sizes: [640, 1280]             # network input sizes to evaluate target sizes at
+split:                                 # leakage-safe split (scripts/make_split.py)
+  out_dir: data/splits/seaships        # versioned stem lists + per-image OSD metadata
+  ratios: {train: 0.70, val: 0.15, test: 0.15}
+  # Recording groups: frames of the same camera (read from the burnt-in overlay) within max_dt
+  # seconds of each other. Frames whose time is unreadable are joined to neighbours <= max_gap ids
+  # apart when a same-class box carries over (IoU >= iou_thr) or the background pHash differs by
+  # <= hash_thr bits.
+  max_dt: 300                          # s; clips are 2-4 s per frame, recordings minutes apart
+  osd_fill_radius: 3                   # +-frames majority vote to fix camera/date OCR misreads
+  max_gap: 3
+  iou_thr: 0.3
+  hash_thr: 10
+  trials: 5000                         # random group orderings searched for size + class balance
+  seed: 0

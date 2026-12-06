@@ -47,9 +47,23 @@ docs/         literature review, design notes
 uv run python scripts/prepare_data.py --config configs/data/seaships.yaml
 # 2. EDA figures (reports/figures/eda_seaships/), samples and reports/tables/eda_seaships_summary.md
 uv run python scripts/eda.py --config configs/data/seaships.yaml
+# 3. OCR the burnt-in camera name + timestamp of every frame (resumable; ~40 min on CPU)
+uv run python scripts/ocr_osd.py --config configs/data/seaships.yaml --workers 2
+# 4. Leakage-safe 70/15/15 split by recording -> data/splits/seaships/, dataset.yaml,
+#    reports/tables/split_seaships.md
+uv run python scripts/make_split.py --config configs/data/seaships.yaml
 # tests
 uv run pytest
 ```
+
+## Data split
+
+The provided SeaShips ImageSets split is random over video frames: 77% of its test images have a
+near-identical train/val frame (pHash ≤ 4 bits). The split in `data/splits/seaships/` instead keeps
+every *recording* (same camera, frames ≤ 300 s apart, read from the on-screen overlay by OCR) in
+one split, balanced per class; no two frames of a camera within 300 s of each other are in
+different splits.
+Method and checks: `reports/tables/split_seaships.md`.
 
 ## Results
 
