@@ -1,0 +1,16 @@
+# MODS (USV obstacle-detection benchmark, 94 sequences from 7 sites, 1278x958 stereo; left frames
+# used). External generalisation set only: it has no split of its own and is scored whole with
+# `evaluate.py --data configs/data/mods.yaml --split all`; nothing is ever selected on it.
+# Ship boxes cover the hull only (sailboat masts excluded); `negative` boxes (the USV's own
+# equipment) are dropped by the converter.
+name: mods
+format: mods
+root: data/extracted/mods
+out_dir: data/processed/mods
+classes:                               # obstacle `type` in mods.json
+  - ship
+  - person
+  - other
+exhaustive_only: true                  # drop the 421 frames where not every obstacle is boxed
+eda:
+  input_sizes: [1280]
