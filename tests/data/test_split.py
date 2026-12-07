@@ -4,7 +4,9 @@ import pytest
 
 from mtd.data.split import (
     assign_blocks,
+    balance_labels,
     group_split,
+    key_groups,
     max_same_class_iou,
     min_cross_split_time_gap,
     recording_groups,
@@ -169,3 +171,21 @@ def test_min_cross_split_time_gap_per_camera():
     split = ["train", "test", "val", "train", "test"]
     # a: test@100 vs train@0 -> 100, vs val@300 -> 200 ; b: 4895 ; camera b@105 vs a@100 ignored
     assert min_cross_split_time_gap(cams, secs, split) == 100
+
+
+# --- grouping by a metadata key (SeaDronesSee: source video) -----------------------------------
+
+def test_key_groups_one_id_per_distinct_key():
+    g = key_groups(["b.mp4", "a.mp4", "b.mp4", "rgb"])
+    assert g[0] == g[2] and len(set(g)) == 3
+
+
+def test_key_groups_rejects_missing_keys():
+    with pytest.raises(ValueError, match="1"):
+        key_groups(["a.mp4", None])
+
+
+def test_balance_labels_adds_size_tokens():
+    labels = balance_labels([["boat", "swimmer"], []], [["small", "tiny"], []], balance_sizes=True)
+    assert labels == [["boat", "swimmer", "size:small", "size:tiny"], []]
+    assert balance_labels([["boat"]], [["small"]], balance_sizes=False) == [["boat"]]

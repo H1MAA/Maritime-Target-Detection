@@ -205,3 +205,21 @@ def min_cross_split_time_gap(cameras: Sequence[str | None], seconds: Sequence[fl
                     best = min(best, t - tl)
             last[s] = t
     return float(best)
+
+
+def key_groups(keys: Sequence[str | None]) -> np.ndarray:
+    """Group id per image from a metadata key (e.g. SeaDronesSee source video)."""
+    missing = [i for i, k in enumerate(keys) if k is None or (isinstance(k, float) and np.isnan(k))]
+    if missing:
+        raise ValueError(f"images without a group key: {missing[:10]}")
+    _, groups = np.unique(np.asarray(keys, dtype=str), return_inverse=True)
+    return groups
+
+
+def balance_labels(classes: Sequence[Sequence[str]], sizes: Sequence[Sequence[str]],
+                   balance_sizes: bool) -> list[list[str]]:
+    """Per-image instance labels for `assign_blocks`; optionally size-bin tokens too, so tiny and
+    small targets are spread over the splits like the classes are."""
+    if not balance_sizes:
+        return [list(c) for c in classes]
+    return [list(c) + [f"size:{s}" for s in sz] for c, sz in zip(classes, sizes)]
