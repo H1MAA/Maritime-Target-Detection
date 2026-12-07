@@ -83,9 +83,25 @@ def prepare_voc_dataset(root: str | Path, out: str | Path, class_names: Sequence
     if report["unknown_classes"]:
         raise KeyError(f"classes not in config: {report['unknown_classes']}")
 
-    for rec in records:
+    meta = [{"orig_split": splits.get(Path(r.filename).stem, "")} for r in records]
+    write_dataset(records, [root / "JPEGImages" / r.filename for r in records], meta, out,
+                  class_names, input_size, workers)
+
+    (out / "quality_report.json").write_text(json.dumps(report, indent=2))
+    return report
+
+
+def write_dataset(records: Sequence[VocRecord], sources: Sequence[Path], meta: Sequence[dict],
+                  out: Path, class_names: Sequence[str], input_size: int = 640,
+                  workers: int = 8) -> None:
+    """Shared output of every dataset: images/ (hardlinks), labels/ (YOLO), annotations/all.json
+    (COCO), images.csv (per-image size, metadata, brightness/contrast, pHash) and boxes.csv."""
+    out = Path(out)
+    for d in ("images", "labels", "annotations"):
+        (out / d).mkdir(parents=True, exist_ok=True)
+    for rec, src in zip(records, sources):
         stem = Path(rec.filename).stem
-        _link_or_copy(root / "JPEGImages" / rec.filename, out / "images" / rec.filename)
+        _link_or_copy(src, out / "images" / rec.filename)
         lines = voc_to_yolo_lines(rec, class_names)
         (out / "labels" / f"{stem}.txt").write_text("\n".join(lines) + ("\n" if lines else ""))
     (out / "annotations" / "all.json").write_text(json.dumps(records_to_coco(records, class_names)))
@@ -95,11 +111,8 @@ def prepare_voc_dataset(root: str | Path, out: str | Path, class_names: Sequence
         img_stats = list(tqdm(pool.map(_image_stats, paths), total=len(paths), desc="image stats"))
     images = pd.DataFrame([
         {"stem": Path(r.filename).stem, "file": r.filename, "width": r.width, "height": r.height,
-         "n_objects": len(r.objects), "orig_split": splits.get(Path(r.filename).stem, ""), **s}
-        for r, s in zip(records, img_stats)
+         "n_objects": len(r.objects), **m, **st}
+        for r, m, st in zip(records, meta, img_stats)
     ])
     images.to_csv(out / "images.csv", index=False)
     box_table(records, input_size=input_size).to_csv(out / "boxes.csv", index=False)
-
-    (out / "quality_report.json").write_text(json.dumps(report, indent=2))
-    return report
