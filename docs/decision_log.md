@@ -110,3 +110,24 @@ The running record behind the technical report. For each decision it gives the c
   - The vessel-only zero-shot numbers measure transfer to a new viewpoint (top-down drone) and resolution, **not** tiny-vessel detection: SeaDronesSee has no tiny vessels. Small-object performance comes from the SeaDronesSee-trained runs (s00/s01) over all classes.
   - Precision is pessimistic wherever the model fires on swimmers or buoys. Report it with that caveat.
   - Output folders carry the options, e.g. `eval/seadronessee_val_tile1280_gt-boat+jetski/`, and `metrics.json` records `gt_classes` and `predict_args`.
+
+## D10 · MODS as an external distant-vessel test set: exhaustive left frames, ship GT only (2026-12-07)
+- **Choice:**
+  - MODS (USV obstacle-detection benchmark, 94 sequences from 7 sites, 1278×958) is converted from its left frames only (`src/mtd/data/mods.py`, `configs/data/mods.yaml`).
+  - It has no split. It is scored whole (`evaluate.py --data configs/data/mods.yaml --split all`) and never used for any selection.
+  - The SeaShips models are scored against `ship` boxes only (`--gt-classes ship`, as in D9), with their own SeaShips val threshold.
+  - The 421 frames flagged non-exhaustive are left out (`exhaustive_only: true`): 6 stru02 sequences, plus 170 single frames inside exhaustive sequences. In those frames not every obstacle is boxed, so a correct detection could count as a false positive. 7,754 frames remain.
+  - `negative` boxes (400 kept frames, 405 in all) are dropped. On inspection they mark the USV's own equipment at the bottom edge of the frame, not an obstacle.
+  - Stems are `<sequence>_<frameno>L`. Frame numbers restart per recording: 1,964 file names occur in more than one sequence, and none of these are byte-identical images.
+- **Alternatives considered:**
+  - Keeping all 8,175 frames. It inflates false positives where annotation is incomplete.
+  - Scoring `ship + person + other`. SeaShips has no buoys or swimmers (see D9).
+  - Using the right stereo frames too. They are near-duplicates of the left ones and add no independent evidence.
+- **Evidence (after conversion):**
+  - 7,754 frames and 44,332 boxes, with 0 out-of-bounds and 0 degenerate boxes. 6,356 frames contain a ship and 1,398 don't.
+  - `ship` boxes by native size: **3,672 tiny, 8,944 small**, 11,388 medium, 2,653 large. Compare SeaShips val (0 tiny, 2 small) and SeaDronesSee val vessels (0 tiny, 150 small).
+- **Caveats:**
+  - Ship boxes cover the hull only, with sailboat masts excluded; SeaShips boxes include the superstructure. This costs IoU mainly at the stricter thresholds of AP50:95.
+  - Kayaks and rowing boats around `person` boxes, and boats moored behind the annotated water edge, are not boxed as ships. A vessel detection on them counts as a false positive.
+  - The kope100 `ignore_mask.png` only covers the black undistortion border (about 5% of pixels, no box inside it) and is not used.
+- **Impact:** MODS is the only set here with thousands of tiny and small vessels, so its recall by size is the main zero-shot evidence on distant targets.
