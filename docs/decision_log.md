@@ -77,3 +77,17 @@ The running record behind the technical report. For each decision it gives the c
 - **Why:** frames range from 1230×932 to 5456×3632. The median object is about 40 px, and shrinking a 4K frame to 1280 cuts it to about 13 px, under 2 cells at stride 8.
 - **Ablation:** s01 runs full frames resized to 1280, which measures what tiling buys.
 - **Cost:** about 8–15 tiles per large frame, so epochs are long. Runs are capped with `time: 10` (hours).
+
+## R1 · Baseline results on SeaShips val: e00 (1280) vs e01 (640) (2026-12-07)
+| run | epochs (best) | train h | AP | AP50 | AP75 | AP_medium (n=128) | AP_large | conf* | P | R | F1 | FP | FN | img/s† |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| e00 1280 | 84 (54) | 3.04 | 0.680 | 0.959 | 0.754 | 0.555 | 0.691 | 0.335 | 0.945 | 0.945 | 0.945 | 77 | 78 | 44 |
+| e01 640 | 100 (70) | 1.27 | 0.663 | 0.951 | 0.738 | 0.566 | 0.673 | 0.505 | 0.959 | 0.923 | 0.941 | 55 | 109 | 56 |
+
+\* The max-F1 threshold, selected on val. † End-to-end prediction throughput including disk reads; this is not the latency benchmark.
+
+- **1280 helps a little overall, at 2.4× the training time:** +1.7 AP, +0.8 AP50, F1 0.945 vs 0.941. On SeaShips the gain is in recall: 31 fewer false negatives, but 22 more false positives at the chosen thresholds.
+- **Medium targets** (n=128): recall rises from 0.844 to 0.883 at 1280, while AP_medium is slightly lower (0.555 vs 0.566). Higher resolution finds more of them but scores them less cleanly.
+- **The small bin has only 2 boxes,** so AP_small (0.70 vs 0.40) is noise and is not reported as a result. SeaShips cannot rank models on small targets (see F1).
+- **Detection is nearly saturated** (AP50 0.96). The AP75 gap (about 0.75) points to box tightness, not missed ships, as the main remaining error on SeaShips.
+- **Single seed:** differences of 1–2 AP may be within run-to-run noise.
