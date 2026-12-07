@@ -15,5 +15,5 @@ def test_experiment_config_is_complete(path: Path):
     assert repo_path(exp["data"]).exists()
     backend = get_backend(exp["model"]["framework"])
     assert exp["eval"]["imgsz"] and exp["eval"].get("threshold_rule", "max_f1")
-    kwargs = getattr(backend, "train_kwargs")(exp, Path("d"), Path("runs") / exp["name"])
+    kwargs = backend.train_kwargs(exp, Path("d"), Path("runs") / exp["name"])
     assert kwargs  # runner-owned keys are not overridden by the config

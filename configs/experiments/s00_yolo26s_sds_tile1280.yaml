@@ -1,0 +1,32 @@
+# Small-object track (option A): YOLO26s on SeaDronesSee, class-agnostic over all 5 classes,
+# trained and predicted on native-pixel 1280 tiles (Ultralytics built-in tiling, 20% overlap), so
+# objects keep their original size (median ~40 px). Compare with s01 (full frame resized to 1280).
+name: s00_yolo26s_sds_tile1280
+data: configs/data/seadronessee.yaml
+class_agnostic: true              # one "object" class: swimmer, boat, jetski, buoy, life-saving appl.
+model:
+  framework: ultralytics
+  weights: yolo26s.pt
+train:
+  imgsz: 1280
+  tile: 1280                      # tile size in source pixels -> 1:1 scale at imgsz 1280
+  tile_overlap: 0.2
+  epochs: 50
+  time: 10                        # hours cap (Ultralytics fits the schedule to it, keeps best.pt)
+  patience: 15
+  batch: 16
+  workers: 8
+  seed: 0
+  deterministic: true
+  cache: false
+  device: 0
+  plots: true
+eval:
+  imgsz: 1280
+  predict_args:                   # same tiling at inference; tiles are merged back per image
+    tile: 1280
+    tile_overlap: 0.2
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1
+  min_precision: null

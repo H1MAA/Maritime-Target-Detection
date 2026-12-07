@@ -1,0 +1,26 @@
+# Tiling ablation of s00: identical, but each whole frame is resized to 1280 (no tiles). A 4K frame
+# shrinks 3x, so a 40 px swimmer becomes ~13 px; shows what tiling buys on small objects.
+name: s01_yolo26s_sds_full1280
+data: configs/data/seadronessee.yaml
+class_agnostic: true
+model:
+  framework: ultralytics
+  weights: yolo26s.pt
+train:
+  imgsz: 1280
+  epochs: 50
+  time: 10
+  patience: 15
+  batch: 16
+  workers: 8
+  seed: 0
+  deterministic: true
+  cache: false
+  device: 0
+  plots: true
+eval:
+  imgsz: 1280
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1
+  min_precision: null

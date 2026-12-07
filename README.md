@@ -72,6 +72,15 @@ uv run python scripts/train.py    --config configs/experiments/e00_yolo26s_1280.
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml   # val
 uv run python scripts/train.py    --config configs/experiments/e01_yolo26s_640.yaml
 uv run python scripts/evaluate.py --config configs/experiments/e01_yolo26s_640.yaml
+# SeaDronesSee small-object track: convert, split by source video, then tiled vs full-frame
+uv run python scripts/prepare_data.py       --config configs/data/seadronessee.yaml
+uv run python scripts/make_split_grouped.py --config configs/data/seadronessee.yaml   # or apply_split.py
+uv run python scripts/train.py    --config configs/experiments/s00_yolo26s_sds_tile1280.yaml
+uv run python scripts/evaluate.py --config configs/experiments/s00_yolo26s_sds_tile1280.yaml
+uv run python scripts/train.py    --config configs/experiments/s01_yolo26s_sds_full1280.yaml
+uv run python scripts/evaluate.py --config configs/experiments/s01_yolo26s_sds_full1280.yaml
+# generalisation: a SeaShips model scored zero-shot on SeaDronesSee val (own val threshold)
+uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/seadronessee.yaml
 # optional DETR comparison (Apache-2.0 RF-DETR)
 uv sync --extra detr
 uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
