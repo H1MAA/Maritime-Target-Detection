@@ -160,3 +160,23 @@ Box counts: SDS val has 3,203 vessels (0 tiny, 150 small, 1,326 medium, 1,727 la
 - **Native tiling helps e00 on SDS** (AP 0.070 → 0.101, recall 0.132 → 0.215, medium recall 0.043 → 0.241): 4K drone frames shrunk 3× lose most vessels. For e01 it is mixed, since its 1280 tiles are still halved to 640.
 - **Precision stays at 0.59–0.79.** At the SeaShips threshold the models are conservative, not noisy, out of domain.
 - **Implication:** the small-object evidence has to come from models trained on small targets, i.e. SDS (s00/s01). MODS stays the external check for any SeaShips + SDS model.
+
+## D11 · Scope from the brief: class-agnostic vessels, SeaShips test headline, MODS test-only (2026-12-07)
+- **Choice (user, after reading CVOD01 together):**
+  - The scored target is class-agnostic **vessels**.
+  - Other "relevant sea targets" (swimmers, buoys, life-saving appliances) are named as a limitation and a production extension.
+  - The SeaShips hidden test is the headline.
+  - MODS is used only as an external test.
+- **Brief wording:**
+  - Business requirement 1: "Detect maritime vessels / relevant sea targets in coastal or open-sea RGB imagery and video."
+  - MODS / MODD2: "may be used only for qualitative or additional generalization analysis. It should not replace the main SeaShips test because the label taxonomy and task definition differ."
+  - Expected analysis: "Whether overall mAP hides poor performance on small or distant targets."
+- **Alternatives considered:**
+  - A second "other sea target" class trained from SeaDronesSee. It is closer to the wording, but cannot be tested on SeaShips, and MODS defines `other` differently.
+  - Training on part of MODS. The brief rules it out.
+- **Consequence:**
+  - The priority requirement (small, distant targets) cannot be measured on the headline test: SeaShips test has 0 tiny and 0 small boxes (R2). The report must say so and support the small-target claims with MODS recall by size, SeaDronesSee val, and simulated far-field SeaShips.
+  - D6's all-class "object" definition for SeaDronesSee is superseded for the main model: SeaDronesSee contributes vessels (boat + jetski).
+- **Evidence for the next step:**
+  - On MODS, e00 has **no** detection on any tiny ship, even at conf 0.001 and IoU ≥ 0.3. It covers 2.4% of small ships at IoU ≥ 0.5 (4.4% at IoU ≥ 0.3), against 31% of medium and 47% of large ones.
+  - MODS frames already run at native scale at imgsz 1280, so this is not a downscaling loss. The model has never seen vessels this small: the smallest 5% of SeaShips vessels are about 75 px.

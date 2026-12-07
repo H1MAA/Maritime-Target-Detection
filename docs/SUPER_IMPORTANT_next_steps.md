@@ -94,27 +94,30 @@ Nothing was selected on it. Any later model choice must still be justified on va
 6. **Compute so far is small:** e00/e01 trained (3.0 h and 1.3 h). An SDS epoch costs about 3 min at
    full frame and 20–25 min tiled.
 
-## 6 · ➡️ NEXT STEP: answer this question
+## 6 · ➡️ NEXT STEP: choose the approach (scope is settled, see D11)
 
-> **When you picture the system the report describes, what camera is it running on, and what should
-> it be detecting?** For example, a shore station watching a harbour approach, a camera on a boat, or
-> "anything maritime".
+**Settled on 2026-12-07 from the brief (CVOD01.pdf, not in git) and the user:**
+- **Target:** class-agnostic **vessels**. The brief says "maritime vessels / relevant sea targets in
+  coastal or open-sea RGB imagery and video". Other sea targets (swimmers, buoys) are reported as a
+  limitation and a production extension.
+- **Headline:** the SeaShips hidden test. The brief: MODS "should not replace the main SeaShips test".
+- **MODS is test-only.** The brief: it "may be used only for qualitative or additional generalization
+  analysis". Training on MODS is ruled out.
+- **The central tension to state in the report:** the brief's priority is small and distant targets,
+  but SeaShips test has 0 tiny and 0 small boxes. The brief asks "whether overall mAP hides poor
+  performance on small or distant targets", so the small-target evidence must come from MODS recall
+  by size, SDS val, and simulated far-field SeaShips.
+- **Evidence for the next choice:** on MODS, e00 makes **no** detection on tiny ships even at conf
+  0.001 and IoU 0.3, and finds 2–4% of small ones. Inference-only tricks (SAHI / tiling) cannot fix
+  what the model never proposes; small vessels must be seen in training.
 
-The answer decides:
-- which dataset gives the headline number;
-- whether swimmers and buoys are in scope, or vessels only;
-- whether to train one model on everything or one for that viewpoint.
+**Open: which approach.** Inference-only tiling on e00, vs fine-tuning e00 on SDS vessels, vs one
+joint vessel model (SeaShips + SDS vessels + zoom-out scale augmentation). See the conversation of
+2026-12-07, or the design doc once written.
 
-**Option raised, not decided:** if small vessels matter most, the cheapest strong path is probably to
-**train on part of MODS** as well. It would be split by site or sequence like the other two, with
-whole sites held out as the external test. This changes MODS's role from D10, so it is the user's
-call.
-
-**After the answer:**
-1. Lay out two or three concrete approaches (data mix, classes, model, resolution / tiling) with
-   their trade-offs and a recommendation, and pick one.
-2. Write a short design doc in `docs/superpowers/specs/`, get it approved, then plan.
-3. Only then train. Candidates already configured: `s01` (SDS full frame, cheap), `s00` (SDS tiled,
+**After the choice:**
+1. Write a short design doc in `docs/superpowers/specs/`, get it approved, then plan.
+2. Only then train. Candidates already configured: `s01` (SDS full frame, cheap), `s00` (SDS tiled,
    expensive), `d00` (RF-DETR). They may change with the chosen design.
 
 **Still on the list (do not start without the user):** FP/FN error analysis of e00 on SeaShips val by
