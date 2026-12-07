@@ -30,6 +30,20 @@ def to_agnostic(coco: dict, name: str = "vessel") -> dict:
     return out
 
 
+def filter_gt_classes(coco: dict, names: list[str]) -> dict:
+    """Copy of a COCO dict with only the boxes of the named categories; every image is kept, so
+    detections on images left without boxes still count as false positives."""
+    by_name = {c["name"]: c for c in coco["categories"]}
+    unknown = [n for n in names if n not in by_name]
+    if unknown:
+        raise KeyError(f"categories {unknown} not in the GT; it has {sorted(by_name)}")
+    keep = {by_name[n]["id"] for n in names}
+    out = copy.deepcopy(coco)
+    out["categories"] = [c for c in out["categories"] if c["id"] in keep]
+    out["annotations"] = [a for a in out["annotations"] if a["category_id"] in keep]
+    return out
+
+
 def coco_ap(gt: dict, dets: list[dict]) -> dict:
     """AP@[.5:.95], AP50, AP75 and AP/AR(100 dets) per size bin; None where a bin has no GT."""
     from pycocotools.coco import COCO

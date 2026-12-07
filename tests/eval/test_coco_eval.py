@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from mtd.eval.coco_eval import coco_ap, evaluate_split, to_agnostic
+from mtd.eval.coco_eval import coco_ap, evaluate_split, filter_gt_classes, to_agnostic
 
 GT = {
     "images": [{"id": 1, "file_name": "a.jpg", "width": 1920, "height": 1080},
@@ -69,3 +69,25 @@ def test_evaluate_split_handles_no_detections():
     out = evaluate_split(to_agnostic(GT), [], iou_match=0.5, threshold=0.5)
     assert out["operating_point"]["recall"] == 0.0
     assert np.isnan(out["coco"]["AP"]) or out["coco"]["AP"] in (0.0, None)
+
+
+def test_filter_gt_classes_keeps_named_boxes_and_every_image():
+    g = filter_gt_classes(GT, ["x", "y"])
+    assert [a["id"] for a in g["annotations"]] == [2, 3]
+    assert [im["id"] for im in g["images"]] == [1, 2]
+    assert [c["name"] for c in g["categories"]] == ["x", "y"]
+    assert len(GT["annotations"]) == 3 and len(GT["categories"]) == 3  # input untouched
+
+
+def test_filter_gt_classes_false_alarms_on_images_left_without_gt_still_count():
+    g = to_agnostic(filter_gt_classes(GT, ["y"]))  # image 1 keeps no box
+    out = evaluate_split(g, PERFECT, iou_match=0.5, threshold=0.5)
+    op = out["operating_point"]
+    assert out["n_images"] == 2 and out["n_gt"] == 1
+    assert (op["tp"], op["fp"], op["fn"]) == (1, 2, 0)
+    assert out["coco"]["AP50"] == pytest.approx(1 / 3, abs=1e-3)  # both FPs outscore the TP
+
+
+def test_filter_gt_classes_rejects_unknown_names():
+    with pytest.raises(KeyError, match="ship"):
+        filter_gt_classes(GT, ["x", "ship"])
