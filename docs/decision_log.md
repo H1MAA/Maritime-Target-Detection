@@ -50,4 +50,30 @@ The running record behind the technical report. For each decision it gives the c
 
 ## F1 · Finding: SeaShips has almost no small targets (2026-12-06)
 - The val split has **0 tiny and 2 small boxes out of 1,407**, and 91% of all boxes are COCO "large".
-- So small-object performance cannot be measured on SeaShips alone. This motivates SeaDronesSee and/or simulated far-field targets. The choice of option A, B or C for SeaDronesSee is still open.
+- So small-object performance cannot be measured on SeaShips alone. This motivates SeaDronesSee and/or simulated far-field targets (resolved in D6: option A).
+
+## D6 · SeaDronesSee as a separate small-object track: option A (2026-12-06)
+- **Choice:**
+  - Train a class-agnostic detector on SeaDronesSee and report on its own held-out split.
+  - Later, test SeaDronesSee pretraining on SeaShips.
+  - Separately, score the SeaShips models (e00/e01) zero-shot on SeaDronesSee (option C).
+- **Alternatives considered:**
+  - B, joint training on a merged "vessel" class. It drops swimmers and buoys, which make up most of SeaDronesSee's small objects, and it hides whether one dataset helps or hurts the other.
+  - C on its own. The viewpoint gap means it says little about small objects.
+- **Class definition (builder's call):** one "object" class covering all 5 SeaDronesSee classes (swimmer, boat, jetski, buoy, life-saving appliance), since these are the maritime objects in the brief. A vessel-only variant (boat + jetski) remains possible.
+
+## D7 · SeaDronesSee split by source video (2026-12-06)
+- **Choice:** pool the official train and val (10,477 labelled images) and re-split 70/15/15 by `source`, giving 39 groups.
+  - DJI videos form one group per file.
+  - The Trinity stills have no frame order and their IDs run continuously, so the RGB set and the multispectral set are each one group.
+  - Groups are balanced on class shares and on size-bin shares.
+- **Evidence:**
+  - The official val shares **34 of 34** source videos with train (100% of val images), the same leak as SeaShips.
+  - Our split (dry run from the metadata): 0 shared videos; class and size-bin shares balanced within about 1–5 pp; tiny objects 5.6–5.9% in every split.
+- **Limitation:** both Trinity groups land in train, so val and test contain no high-altitude Trinity stills.
+
+## D8 · Native-resolution tiling for SeaDronesSee (2026-12-06)
+- **Choice:** Ultralytics' built-in tiling, with 1280 px tiles cut in source pixels and 20% overlap, at imgsz 1280. The same tiling is used at prediction time, with tiles merged back per image.
+- **Why:** frames range from 1230×932 to 5456×3632. The median object is about 40 px, and shrinking a 4K frame to 1280 cuts it to about 13 px, under 2 cells at stride 8.
+- **Ablation:** s01 runs full frames resized to 1280, which measures what tiling buys.
+- **Cost:** about 8–15 tiles per large frame, so epochs are long. Runs are capped with `time: 10` (hours).
