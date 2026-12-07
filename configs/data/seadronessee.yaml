@@ -1,0 +1,24 @@
+# SeaDronesSee (HF mirror dronefreak/SeaDronesSee, CC0) - small-object track (option A).
+# Drone footage over open water; frames from 1230x932 to 5456x3632. Official train+val are pooled
+# and re-split by source video (the official val shares every video with train); the official test
+# split has no labels and is not used.
+name: seadronessee
+format: seadronessee
+root: data/extracted/SeaDronesSee
+out_dir: data/processed/seadronessee
+classes:                               # order = the mirror's data.yaml ids
+  - swimmer
+  - boat
+  - jetski
+  - life_saving_appliances
+  - buoy
+eda:
+  input_sizes: [1280]
+split:
+  out_dir: data/splits/seadronessee
+  ratios: {train: 0.70, val: 0.15, test: 0.15}
+  group_by: source                     # one group per source video; Trinity rgb / multispectral
+                                       # stills have no frame order, so each is one group
+  balance_sizes: true                  # balance tiny/small/medium/large shares as well as classes
+  trials: 5000
+  seed: 0
