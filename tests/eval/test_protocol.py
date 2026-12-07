@@ -29,3 +29,25 @@ def test_threshold_round_trip(tmp_path):
 def test_missing_val_threshold_blocks_test(tmp_path):
     with pytest.raises(FileNotFoundError, match="val"):
         load_val_threshold(tmp_path)
+
+
+def test_split_all_needs_an_external_dataset():
+    with pytest.raises(PermissionError, match="--data"):
+        check_split_access("all", final=False)
+    with pytest.raises(PermissionError, match="--data"):
+        check_split_access("all", final=True)
+
+
+def test_split_all_refuses_a_dataset_with_its_own_held_out_test():
+    sds = {"name": "seadronessee", "split": {"ratios": {"train": 0.7, "val": 0.15, "test": 0.15}}}
+    with pytest.raises(PermissionError, match="held-out test"):
+        check_split_access("all", final=False, external=sds)
+
+
+def test_split_all_allowed_on_an_unsplit_external_dataset():
+    check_split_access("all", final=False, external={"name": "mods"})
+
+
+def test_external_dataset_does_not_unlock_test():
+    with pytest.raises(PermissionError, match="--final"):
+        check_split_access("test", final=False, external={"name": "mods"})

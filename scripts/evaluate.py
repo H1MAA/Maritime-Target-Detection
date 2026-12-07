@@ -8,13 +8,15 @@ SeaDronesSee) into eval/<dataset>_<split>/, using the model's own val threshold.
 keeps only the GT boxes of the named categories (e.g. the vessels of a multi-class dataset); every
 image stays, so detections on images without vessels still count as false positives. --tile N
 predicts with Ultralytics' native tiling (N source pixels per tile, 20% overlap) instead of the
-experiment's own prediction setup.
+experiment's own prediction setup. --split all (only with --data) scores a whole external dataset
+that has no split of its own (annotations/all.json, e.g. MODS) and is never used for selection.
 
 Usage: uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml
        uv run python scripts/evaluate.py --config ... --split test --final
        uv run python scripts/evaluate.py --config ... --data configs/data/seadronessee.yaml
        uv run python scripts/evaluate.py --config ... --data ... --gt-classes boat,jetski
        uv run python scripts/evaluate.py --config ... --data ... --tile 1280
+       uv run python scripts/evaluate.py --config ... --data configs/data/mods.yaml --split all
 """
 
 import argparse
@@ -40,7 +42,8 @@ def fmt(x):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--config", required=True)
-    ap.add_argument("--split", default="val", choices=["val", "test"])
+    ap.add_argument("--split", default="val", choices=["val", "test", "all"],
+                    help="all: a whole external dataset, only with --data")
     ap.add_argument("--final", action="store_true", help="allow the held-out test split")
     ap.add_argument("--weights", help="default: the run's best checkpoint")
     ap.add_argument("--batch", type=int, default=16)
@@ -51,20 +54,17 @@ def main() -> None:
                     help="with --data: predict on native N-pixel tiles (20%% overlap)")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    try:
-        check_split_access(args.split, args.final)
-    except PermissionError as e:
-        sys.exit(str(e))
 
     exp = load_config(repo_path(args.config))
     data_cfg = load_config(repo_path(args.data or exp["data"]))
     processed = repo_path(data_cfg["out_dir"])
     cross = bool(args.data) and data_cfg["name"] != load_config(repo_path(exp["data"]))["name"]
     try:
+        check_split_access(args.split, args.final, data_cfg if cross else None)
         check_cross_options(cross, args.gt_classes, args.tile)
         if args.tile:
             exp = with_tiling(exp, args.tile)
-    except ValueError as e:
+    except (PermissionError, ValueError) as e:
         sys.exit(str(e))
     backend = get_backend(exp["model"]["framework"])
     run_dir = repo_path("runs") / exp["name"]
