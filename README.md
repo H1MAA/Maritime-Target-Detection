@@ -81,6 +81,10 @@ uv run python scripts/train.py    --config configs/experiments/s01_yolo26s_sds_f
 uv run python scripts/evaluate.py --config configs/experiments/s01_yolo26s_sds_full1280.yaml
 # generalisation: a SeaShips model scored zero-shot on SeaDronesSee val (own val threshold)
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/seadronessee.yaml
+#   vessel GT only (detections on other classes count as FP), optionally on native 1280 tiles
+uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/seadronessee.yaml --gt-classes boat,jetski --tile 1280
+#   a whole external dataset with no split of its own (refused for datasets with a held-out test)
+uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/mods.yaml --split all
 # optional DETR comparison (Apache-2.0 RF-DETR)
 uv sync --extra detr
 uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
