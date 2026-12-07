@@ -44,13 +44,23 @@ def train(exp: dict, run_dir: Path, processed: Path) -> Path:
     return best_weights(run_dir)
 
 
+def predict_kwargs(exp: dict, imgsz: int, conf: float) -> dict:
+    """Ultralytics predict args; `eval.predict_args` adds e.g. native tiling (tile, tile_overlap)."""
+    extra = dict((exp.get("eval") or {}).get("predict_args") or {})
+    core = {"imgsz": imgsz, "conf": conf, "quantize": 16, "max_det": 300, "verbose": False}
+    clash = [k for k in ("imgsz", "conf") if k in extra]
+    if clash:
+        raise ValueError(f"set {clash} under `eval:` directly, not in predict_args")
+    return {**core, **extra}
+
+
 def predict(exp: dict, weights: str | Path, image_paths: Sequence[Path], imgsz: int, conf: float,
             batch: int = 16) -> Iterator[Prediction]:
     model = _load(weights)
+    kwargs = predict_kwargs(exp, imgsz, conf)
     for i in range(0, len(image_paths), batch):
         chunk = [str(p) for p in image_paths[i:i + batch]]
-        for r in model.predict(chunk, imgsz=imgsz, conf=conf, quantize=16, max_det=300,
-                               verbose=False):
+        for r in model.predict(chunk, **kwargs):
             b = r.boxes
             yield (Path(r.path).name, b.xyxy.cpu().numpy(), b.conf.cpu().numpy(),
                    b.cls.cpu().numpy().astype(int))

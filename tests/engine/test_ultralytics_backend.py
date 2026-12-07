@@ -37,3 +37,17 @@ def test_model_class_name_picks_rtdetr_by_weights_name():
 
 def test_best_weights_location(tmp_path):
     assert best_weights(tmp_path) == tmp_path / "weights" / "best.pt"
+
+
+def test_predict_kwargs_defaults_and_tiling_passthrough():
+    from mtd.engine.ultralytics_backend import predict_kwargs
+    kw = predict_kwargs({"eval": {}}, imgsz=1280, conf=0.001)
+    assert kw["imgsz"] == 1280 and kw["conf"] == 0.001 and "tile" not in kw
+    kw = predict_kwargs({"eval": {"predict_args": {"tile": 1280, "tile_overlap": 0.2}}}, 1280, 0.01)
+    assert kw["tile"] == 1280 and kw["tile_overlap"] == 0.2
+
+
+def test_predict_kwargs_reject_overriding_core_args():
+    from mtd.engine.ultralytics_backend import predict_kwargs
+    with pytest.raises(ValueError, match="conf"):
+        predict_kwargs({"eval": {"predict_args": {"conf": 0.5}}}, 1280, 0.001)
