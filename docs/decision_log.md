@@ -91,3 +91,22 @@ The running record behind the technical report. For each decision it gives the c
 - **The small bin has only 2 boxes,** so AP_small (0.70 vs 0.40) is noise and is not reported as a result. SeaShips cannot rank models on small targets (see F1).
 - **Detection is nearly saturated** (AP50 0.96). The AP75 gap (about 0.75) points to box tightness, not missed ships, as the main remaining error on SeaShips.
 - **Single seed:** differences of 1–2 AP may be within run-to-run noise.
+
+## D9 · Zero-shot scoring of SeaShips models: vessel GT only, every image kept (2026-12-07)
+- **Choice:** when e00/e01 are scored on another dataset (`evaluate.py --data`), the GT is cut to that dataset's vessel categories by name with `--gt-classes` (SeaDronesSee: `boat,jetski`), then made class-agnostic.
+  - Every image is kept, so detections on images without vessels still count as false positives.
+  - Detections on the dropped classes (swimmers, buoys, life-saving appliances) count as false positives too: a vessel detector that fires on a swimmer raises a false vessel alarm.
+  - The threshold is the model's own SeaShips val threshold; nothing is selected on the external data.
+  - `--tile N` adds a native-tiling variant (N-pixel tiles, 20% overlap) of the same run, and `--split all` scores a whole external dataset that has no split of its own (MODS). `all` is refused for a dataset with its own train/val/test split, since its `all.json` contains that dataset's held-out test.
+- **Alternatives considered:**
+  - All SeaDronesSee classes as GT (D6's "object" class). SeaShips has no swimmers or buoys, so recall would measure the label mismatch, not vessel detection.
+  - Non-vessel boxes as ignore regions, where detections on them are neither TP nor FP. It is fairer on precision, but needs ignore handling in both pycocotools and our greedy matcher. Not done; the error analysis can instead count how many false positives overlap a non-vessel box.
+  - Dropping images without vessels. It hides false alarms on open water, which is the main operational cost.
+  - Re-selecting the threshold on the external data. That would be selection on the data being scored.
+- **Evidence (SeaDronesSee val, our split):**
+  - 1,708 images and 12,474 boxes, of which 3,203 are vessels, in 1,364 images. The other 344 images have no vessel.
+  - Vessel boxes by native size: 0 tiny, 150 small, 1,326 medium, 1,727 large. Across all classes it is 729 tiny and 4,011 small, almost all swimmers and buoys.
+- **Impact:**
+  - The vessel-only zero-shot numbers measure transfer to a new viewpoint (top-down drone) and resolution, **not** tiny-vessel detection: SeaDronesSee has no tiny vessels. Small-object performance comes from the SeaDronesSee-trained runs (s00/s01) over all classes.
+  - Precision is pessimistic wherever the model fires on swimmers or buoys. Report it with that caveat.
+  - Output folders carry the options, e.g. `eval/seadronessee_val_tile1280_gt-boat+jetski/`, and `metrics.json` records `gt_classes` and `predict_args`.
