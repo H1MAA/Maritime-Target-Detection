@@ -14,8 +14,9 @@ requires, and how far each deliverable is, is in §7.
 - The Task-6 run (s01) was **not** started. The user paused to rethink the overall approach first,
   because the three datasets differ in viewpoint, classes and object size, and the zero-shot results
   (R2) showed that a SeaShips-only model does not solve the small/distant-vessel part of the brief.
-- **The next step is to answer the open question in §6.** Then pick an approach, write a short design
-  doc, and only then spend GPU time.
+- **Scope is settled (D11): class-agnostic vessels, SeaShips test as headline, MODS test-only.**
+  **The next step is to choose the approach in §6** (A / B / C; C recommended, with A's 15-min
+  measurement first), then write a short design doc, and only then spend GPU time.
 
 ## 2 · What survives a lost machine
 
