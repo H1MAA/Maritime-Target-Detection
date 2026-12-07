@@ -2,7 +2,8 @@
 
 Read this first when you come back. It records where the work stopped, what exists where, the
 data facts behind the next decision, and the exact next step. Details are in
-`docs/decision_log.md` (D1–D10, F1, R1–R2) and `notebooks/01_data_overview.ipynb`.
+`docs/decision_log.md` (D1–D11, F1, R1–R2) and `notebooks/01_data_overview.ipynb`. What the brief
+requires, and how far each deliverable is, is in §7.
 
 ---
 
@@ -111,9 +112,63 @@ Nothing was selected on it. Any later model choice must still be justified on va
   0.001 and IoU 0.3, and finds 2–4% of small ones. Inference-only tricks (SAHI / tiling) cannot fix
   what the model never proposes; small vessels must be seen in training.
 
-**Open: which approach.** Inference-only tiling on e00, vs fine-tuning e00 on SDS vessels, vs one
-joint vessel model (SeaShips + SDS vessels + zoom-out scale augmentation). See the conversation of
-2026-12-07, or the design doc once written.
+### Would SAHI-style tiling on e00 help zero-shot on MODS?
+
+Only a little, and not for tiny ships. On MODS, e00's best match per GT ship at **any** confidence:
+
+| size | n | IoU ≥ 0.5 | IoU ≥ 0.3 |
+|---|---|---|---|
+| tiny | 3,672 | 0.000 | 0.000 |
+| small | 8,944 | 0.024 | 0.044 |
+| medium | 11,388 | 0.310 | 0.375 |
+| large | 2,653 | 0.474 | 0.600 |
+
+- Tiling helps by upsampling each tile: 640-px tiles at imgsz 1280 make objects 2× larger. A 12-px
+  boat becomes 24 px, still far below anything SeaShips taught the model (5th percentile about 75 px).
+- Reaching SeaShips-like sizes would need about 4× upsampling (~320-px tiles, ~16 per frame). That
+  means about 16× the latency, upscaled blur, and more glitter false alarms.
+- It is still worth measuring: `--tile 640` costs about 15 min of GPU on all of MODS and gives the
+  report an honest "inference-only" row.
+
+### Label handling (proposed; part of the design doc)
+
+Every dataset maps to one class, `vessel`:
+
+| mismatch | proposal | why |
+|---|---|---|
+| SeaShips' 6 ship types | all become `vessel` | already done (D2) |
+| SDS swimmer / buoy / life-saving appliance | drop the boxes, keep the images, so these objects count as background | the system must not raise a vessel alarm on them. Matches how we score (D9). Blacking them out would add unrealistic patches. |
+| MODS person / other / negative | not trained on; excluded from GT, so detections on them count as false alarms | D10 |
+| Box extent: SeaShips and SDS box the whole vessel, MODS only the hull (no masts) | don't retrain to match. On MODS, report AP50 as primary and recall at IoU 0.3 as a sensitivity check, and explain why AP50:95 is depressed there | MODS's own protocol uses 15% overlap. At IoU 0.3, e00's large-ship coverage rises from 47% to 60% |
+
+### The approaches (open: the user picks one)
+
+**A · Inference-only: tiling / SAHI on e00.**
+- Cost: about 15 min of GPU.
+- Gain: helps medium ships; cannot create small-ship detections the model never learned.
+- Role: a baseline row, not the solution.
+
+**B · Sequential transfer: fine-tune e00 on SDS vessels, then test on MODS.**
+- Drifts the model away from SeaShips, which is the headline test.
+- SDS vessels are mostly top-down at a median of 95 px, with only 67 tiny and 1,802 small ones. B
+  teaches viewpoint more than small size.
+
+**C · One joint vessel model (recommended).**
+- **Data:** SeaShips train plus SDS vessel frames, with SDS cropped at native resolution so small
+  boats keep their real pixel size.
+- **Zoom-out scale augmentation on SeaShips:** a wider mosaic scale range, so ships appear at 10–40
+  px. This is physically plausible as simulated distance and is the only source of small *ship-type*
+  vessels. Add haze and blur so tiny ships are not unrealistically crisp.
+- **Training:** fine-tune from e00 to save compute (rough estimate 3–5 GPU-hours, to be firmed up in
+  the design doc).
+- **Selection:** on SeaShips val (the headline must not drop) plus SDS val small-vessel recall. MODS
+  stays untouched until the final external check. SAHI is measured on top of C as an inference
+  option.
+- **Why:** it targets the brief's priority, protects the headline, and gives a clean comparison:
+  e00 (SeaShips only) vs C (plus small vessels), on the same three test views.
+
+**Suggested order:** run A's measurement first (15 min, baseline row), then write the design doc for
+C, get it approved, then plan.
 
 **After the choice:**
 1. Write a short design doc in `docs/superpowers/specs/`, get it approved, then plan.
@@ -123,7 +178,100 @@ joint vessel model (SeaShips + SDS vessels + zoom-out scale augmentation). See t
 **Still on the list (do not start without the user):** FP/FN error analysis of e00 on SeaShips val by
 cause; simulated far-field SeaShips val (downscaled frames); RF-DETR comparison.
 
-## 7 · Housekeeping notes
+## 7 · What the brief (CVOD01) requires, and where we stand
+
+The PDF is kept outside git (`.gitignore`: `docs/assignment/*.pdf`). This section transcribes its
+requirements so the work can continue without it. Status as of 2026-12-07.
+
+**Objective:** "Design, implement, and evaluate a practical vision solution for detecting **small and
+distant maritime targets** in RGB images/video." It is intentionally open-ended: the candidate
+selects and justifies the complete technical approach.
+
+**Introduction (the confusers to expect):** targets "may occupy only a few pixels and may be
+confused with waves, wakes, sun glitter, haze, horizon clutter, coastline structures, birds, or
+sensor noise". The goal is to show engineering judgment in data preparation, model selection, error
+analysis and deployment trade-offs.
+
+### 7.1 Business requirements
+
+| # | requirement (brief wording, shortened) | status |
+|---|---|---|
+| 1 | Detect maritime vessels / relevant sea targets in coastal or open-sea RGB imagery **and video** | vessels on images done (e00); video not started. Scope: vessels (D11) |
+| 2 | Prioritise reliable detection of **small, distant, low-contrast** targets, keeping false alarms practical | **open, the main gap**: no small-target capability yet (R2, D11). Approach C targets it |
+| 3 | Robustness across scale, viewpoint, illumination, haze, reflections, waves, wakes, partial occlusion, camera vibration | not addressed yet. Augmentation policy and error analysis to come |
+| 4 | Evidence of generalisation beyond the easiest training examples | started: zero-shot on SDS and MODS (R2). To repeat for the final model |
+| 5 | Practical performance: accuracy metrics **and inference speed/latency** | accuracy done; latency benchmark not started (only end-to-end img/s) |
+| 6 | Known limitations, failure cases, changes before production | not written yet. Notes so far: AGPL licence (D4), vessel-only scope (D11), MODS label mismatch (D10) |
+
+"No architecture, detector family, augmentation policy, image resolution, training recipe, or
+post-processing method is prescribed. The candidate must make and justify these decisions."
+
+### 7.2 Main problems to investigate
+
+| problem | what the brief asks | status |
+|---|---|---|
+| Small-object sensitivity | how target size affects the detector, and how the approach handles very small objects | evidence collected (R1 resolution ablation, R2 by size, MODS ceiling in §6); the fix is the open approach |
+| False positives | most common false alarms (waves, glare, wakes, horizon/shore structures, birds, clutter), the evidence for the root cause, how to reduce them | not started |
+| False negatives | missed targets, especially distant or low-contrast; **business cost of a miss vs a false alarm** and how it changes the operating point | not started. The threshold rule exists (`max_f1` / `min_precision`, D5), but the cost argument is not written |
+| Data augmentation | realistic maritime variation; why each is physically plausible and which failure mode it targets; avoid unrealistic scenes | not started. Candidate set in `docs/literature_review.md` §4; zoom-out in approach C |
+| Model selection | choose on the problem, not popularity; trade off small-object accuracy, recall, latency, memory, resolution, model size, deployment | partly: YOLO26s chosen (D4), 1280 vs 640 ablation (R1); RF-DETR comparison prepared (`d00`), not run |
+
+### 7.3 Dataset and evaluation protocol (from the brief)
+
+- **SeaShips** is the primary development dataset: six vessel categories, real coastline
+  surveillance video.
+- **Split:** about 70 / 15 / 15 train / val / hidden in-domain test, separated by source video or
+  sequence. Ours is by recording (D1); the interviewer accepted it.
+- **MODS / MODD2** is optional, "only for qualitative or additional generalization analysis. It
+  should not replace the main SeaShips test because the label taxonomy and task definition differ"
+  (D10, D11).
+
+### 7.4 Expected candidate analysis (the report must answer each)
+
+| question | status |
+|---|---|
+| What the data distribution looks like and which cases are most difficult | data facts done (§4, notebook, EDA tables); "most difficult cases" needs the error analysis |
+| Why the selected model/architecture fits the business problem | partial (D4); final choice pending |
+| Why the selected augmentations fit, and what risks they introduce | not started |
+| How the confidence / operating threshold was chosen and how it shifts FP vs FN | method done (D5, val-selected max-F1); the FP/FN discussion is not written |
+| **Whether overall mAP hides poor performance on small or distant targets** | yes, and we can show it: SeaShips AP50 0.96 vs 0 tiny/small recall on MODS (R2). Central point of the report |
+| Which error categories dominate, and which next change would have the highest impact | not started (error analysis) |
+| What changes a real-time or edge deployment would need | not started (export, latency, quantisation) |
+
+### 7.5 Deliverables
+
+| # | deliverable | status |
+|---|---|---|
+| 1 | Source code / repository: self-contained, reproducible, clearly structured | in progress: 176 tests; data → split → train → eval scripts work |
+| 2 | README: setup, run instructions, dataset preparation, assumptions, chosen approach | partial: setup and commands done; "Results" says TBD; approach and assumptions not written |
+| 3 | Short technical report: design decisions, model/data choices, experiments, trade-offs, production considerations | **only a stub**: `reports/technical_report.md` has section headings only. The decision log is its source |
+| 4 | Quantitative evaluation: P, R, F1, mAP@0.5, mAP@0.5:0.95, broken down by target size | done for e00/e01 (val, e00 test, zero-shot); `scripts/evaluate.py` |
+| 5 | Error analysis: representative FPs and FNs, likely causes, proposed fixes | not started (no `analyze_errors` script yet) |
+| 6 | Visual results: sample images and **at least one short video** with predictions in realistic maritime scenes | not started (`reports/videos/` is empty; no `predict_video` script yet) |
+| 7 | Runtime report: measured FPS and/or latency on the hardware used | not started (no benchmark script yet; `src/mtd/bench/` is empty) |
+| bonus | Temporal consistency or tracking on video (not required) | not started |
+
+**Format:** "short technical report", about 5 pages with detail in appendices (interviewer). Our
+own constraints: a reproducible inference and eval script, and the held-out test unused for
+selection.
+
+**Evaluation emphasis:** "engineering judgment, measurable improvement, error analysis, and clear
+reasoning — not use of a specific model family." The interviewer added that the reasoning behind
+each choice is graded as much as the scores.
+
+**Time limit:** at most 2 weeks. The first design note is dated 2026-12-05, so plan for about
+**2026-12-19**.
+
+**Not started at all (must fit in the remaining time):**
+1. the small-target model (approach C or alternative);
+2. FP/FN error analysis by cause;
+3. augmentation policy with justification;
+4. latency/FPS benchmark;
+5. demo video;
+6. README results and approach;
+7. the technical report itself.
+
+## 8 · Housekeeping notes
 
 - **Repo hard rules** (from the task brief):
   - Test splits are held out; only the user authorises `--split test --final`.
