@@ -6,12 +6,15 @@ threshold.json. Test requires --final and reuses the val threshold; nothing is s
 With --data another dataset is scored (generalisation test, e.g. a SeaShips model on
 SeaDronesSee) into eval/<dataset>_<split>/, using the model's own val threshold. --gt-classes
 keeps only the GT boxes of the named categories (e.g. the vessels of a multi-class dataset); every
-image stays, so detections on images without vessels still count as false positives.
+image stays, so detections on images without vessels still count as false positives. --tile N
+predicts with Ultralytics' native tiling (N source pixels per tile, 20% overlap) instead of the
+experiment's own prediction setup.
 
 Usage: uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml
        uv run python scripts/evaluate.py --config ... --split test --final
        uv run python scripts/evaluate.py --config ... --data configs/data/seadronessee.yaml
        uv run python scripts/evaluate.py --config ... --data ... --gt-classes boat,jetski
+       uv run python scripts/evaluate.py --config ... --data ... --tile 1280
 """
 
 import argparse
@@ -24,7 +27,7 @@ from tqdm import tqdm
 
 from mtd.engine import get_backend
 from mtd.eval.coco_eval import evaluate_split, filter_gt_classes, to_agnostic
-from mtd.eval.cross import check_cross_options, eval_dir_name, parse_class_list
+from mtd.eval.cross import check_cross_options, eval_dir_name, parse_class_list, with_tiling
 from mtd.eval.protocol import check_split_access, load_val_threshold, save_val_threshold
 from mtd.infer.predict import to_coco_results
 from mtd.utils.config import load_config, repo_path
@@ -44,6 +47,8 @@ def main() -> None:
     ap.add_argument("--data", help="score another dataset's split (generalisation test)")
     ap.add_argument("--gt-classes", type=parse_class_list, metavar="A,B",
                     help="with --data: keep only GT boxes of these categories (by name)")
+    ap.add_argument("--tile", type=int, metavar="N",
+                    help="with --data: predict on native N-pixel tiles (20%% overlap)")
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -56,7 +61,9 @@ def main() -> None:
     processed = repo_path(data_cfg["out_dir"])
     cross = bool(args.data) and data_cfg["name"] != load_config(repo_path(exp["data"]))["name"]
     try:
-        check_cross_options(cross, args.gt_classes)
+        check_cross_options(cross, args.gt_classes, args.tile)
+        if args.tile:
+            exp = with_tiling(exp, args.tile)
     except ValueError as e:
         sys.exit(str(e))
     backend = get_backend(exp["model"]["framework"])
@@ -86,7 +93,7 @@ def main() -> None:
     res = evaluate_split(gt, dets, ev.get("iou_match", 0.5), rule, min_p, threshold)
 
     out = run_dir / "eval" / eval_dir_name(args.split, data_cfg["name"] if cross else None,
-                                           args.gt_classes)
+                                           args.gt_classes, args.tile)
     out.mkdir(parents=True, exist_ok=True)
     (out / "predictions.json").write_text(json.dumps(dets))
     c = res.pop("curve")
@@ -94,6 +101,7 @@ def main() -> None:
                   "f1": c.f1}).to_csv(out / "pr_curve.csv", index=False, lineterminator="\n")
     meta = {"experiment": exp["name"], "dataset": data_cfg["name"], "split": args.split,
             "weights": str(weights), "gt_classes": args.gt_classes,
+            "predict_args": ev.get("predict_args"),
             "imgsz": imgsz, "conf_floor": conf, "iou_match": ev.get("iou_match", 0.5),
             "threshold_source": "own val" if threshold is not None else rule,
             "predict_seconds": round(secs, 1), "predict_images_per_s": round(len(paths) / secs, 2)}
