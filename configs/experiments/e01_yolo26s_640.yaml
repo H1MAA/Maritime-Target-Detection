@@ -14,7 +14,7 @@ train:                            # passed as-is to ultralytics model.train()
   workers: 8
   seed: 0
   deterministic: true
-  cache: false                    # "ram" speeds epochs up (~3.5 GB RAM at 640) if the VM has it
+  cache: ram                    # "ram" speeds epochs up (~3.5 GB RAM at 640) if the VM has it
   device: 0
   plots: true
 eval:
