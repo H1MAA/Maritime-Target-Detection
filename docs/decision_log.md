@@ -131,3 +131,32 @@ The running record behind the technical report. For each decision it gives the c
   - Kayaks and rowing boats around `person` boxes, and boats moored behind the annotated water edge, are not boxed as ships. A vessel detection on them counts as a false positive.
   - The kope100 `ignore_mask.png` only covers the black undistortion border (about 5% of pixels, no box inside it) and is not used.
 - **Impact:** MODS is the only set here with thousands of tiny and small vessels, so its recall by size is the main zero-shot evidence on distant targets.
+
+## R2 · SeaShips test (e00) and zero-shot transfer to SeaDronesSee and MODS (2026-12-07)
+**SeaShips held-out test, e00, at the val threshold 0.335 (`--split test --final`):**
+- AP 0.696 · AP50 0.960 · AP75 0.772 · AP_medium 0.618 (n=64) · AP_large 0.701.
+- P 0.940 · R 0.953 · F1 0.946 (TP 1327, FP 85, FN 66).
+- This matches val (AP 0.680, AP50 0.959, F1 0.945), so the val-selected threshold and model carry over to new recordings.
+- **Protocol note:** the user authorised this run on 2026-12-07, before the SeaDronesSee / RF-DETR work. Nothing has been selected on test. The test may be scored again for the final model; any later choice made after this date must be justified on val only.
+
+**Zero-shot (SeaShips-trained, own val threshold; vessel GT only, see D9/D10):**
+
+| dataset | model | AP | AP50 | AP tiny / small / medium / large | conf | P | R | F1 | recall tiny / small / medium / large |
+|---|---|---|---|---|---|---|---|---|---|
+| SDS val, full frame | e00 | 0.070 | 0.230 | – / 0.000 / 0.027 / 0.114 | 0.335 | 0.792 | 0.132 | 0.226 | – / 0.000 / 0.043 / 0.211 |
+| SDS val, tile 1280 | e00 | 0.101 | 0.279 | – / 0.002 / 0.108 / 0.108 | 0.335 | 0.762 | 0.215 | 0.336 | – / 0.007 / 0.241 / 0.214 |
+| SDS val, full frame | e01 | 0.080 | 0.202 | – / 0.000 / 0.018 / 0.136 | 0.505 | 0.711 | 0.123 | 0.210 | – / 0.000 / 0.007 / 0.223 |
+| SDS val, tile 1280 | e01 | 0.077 | 0.224 | – / 0.000 / 0.094 / 0.080 | 0.505 | 0.589 | 0.144 | 0.232 | – / 0.000 / 0.140 / 0.160 |
+| MODS all (7,754 frames) | e00 | 0.044 | 0.109 | 0.000 / 0.006 / 0.088 / 0.095 | 0.335 | 0.693 | 0.053 | 0.098 | 0.000 / 0.000 / 0.081 / 0.184 |
+| MODS all (7,754 frames) | e01 | 0.032 | 0.095 | 0.004 / 0.007 / 0.074 / 0.050 | 0.505 | 0.668 | 0.036 | 0.068 | 0.000 / 0.000 / 0.056 / 0.118 |
+
+Box counts: SDS val has 3,203 vessels (0 tiny, 150 small, 1,326 medium, 1,727 large). MODS has 26,657 ships (3,672 tiny, 8,944 small, 11,388 medium, 2,653 large).
+
+- **The SeaShips models do not transfer.** Recall is 4–22% at their own threshold, and **0 for tiny and small vessels on both datasets**. A detector trained only on SeaShips does not answer the small/distant-target part of the brief.
+- **The cause is appearance and confidence, not box conventions** (e00 on MODS, checked on rendered frames; GT and predictions align).
+  - With any score allowed, 47% of large MODS ships have a detection at IoU ≥ 0.5. At conf 0.335 only 18% do.
+  - Loosening IoU to 0.3 adds only 13 pp, so hull-only boxes are a minor factor.
+  - MODS ships are mostly yachts, sailboats and small craft. SeaShips' six classes are cargo, ore, container, passenger and fishing ships, so the scores collapse out of domain.
+- **Native tiling helps e00 on SDS** (AP 0.070 → 0.101, recall 0.132 → 0.215, medium recall 0.043 → 0.241): 4K drone frames shrunk 3× lose most vessels. For e01 it is mixed, since its 1280 tiles are still halved to 640.
+- **Precision stays at 0.59–0.79.** At the SeaShips threshold the models are conservative, not noisy, out of domain.
+- **Implication:** the small-object evidence has to come from models trained on small targets, i.e. SDS (s00/s01). MODS stays the external check for any SeaShips + SDS model.
