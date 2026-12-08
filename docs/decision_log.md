@@ -296,10 +296,11 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
   - Example grid: `reports/figures/augment/maritime_augs.jpg`.
 - **Confound:** p00 differs from v00 in both the P2 head and C, so p00 vs v00 cannot separate the two. A clean split needs a v00 + C row (or p00 without C); tomorrow's option-A probe with C gives a second data point on C.
 
-## D16 · FiftyOne for visual inspection across datasets (2026-12-08, planned)
+## D16 · FiftyOne for visual inspection across datasets (2026-12-08)
 - **Need:** browse SeaShips val, SDS val (vessels) and MODS side by side, with each model's predictions, filter by size bin and score, and look at missed vessels as patches.
 - **Choice: FiftyOne**, as an optional `viz` dependency with `scripts/fiftyone_app.py`. It loads the saved `predictions_{seaships,sds,mods}.json` from each run's `mix_final_*` folder (e00, h00, v00, later p00) as per-model label fields, runs its COCO-style evaluation per model (TP/FP/FN tags), and opens the patches view.
 - **Why not our own grids:** the appearance-test crops (R3) answer one question; FiftyOne answers ad-hoc ones (which boats does v00 find that e00 misses? what do FPs on SDS look like?) without new code each time.
+- **Built:** dataset `cvod01` (10,523 images: SeaShips val 1,061, SDS val 1,708, MODS 7,754) with e00, h00 and v00. Its per-run recall matches the scored metrics exactly (v00: SeaShips 0.921, SDS 0.883, MODS 0.085), so FiftyOne's IoU-0.5 matching agrees with ours. Each GT box also carries `best_<run>`, the appearance-test score (−1 = never proposed). FiftyOne runs through `uv run --with fiftyone`, an overlay env, so the training venv is unchanged.
 - **Serving:** on port 10100 behind the Caddy token edge (an `/etc/portal.yaml` entry), so it is reachable from the portal; telemetry off (`FIFTYONE_DO_NOT_TRACK=true`); images stay on the instance. CPU only, so it runs alongside training.
 
 ## D17 · Augmentations through the config (2026-12-08)

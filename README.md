@@ -122,6 +122,20 @@ p00 also trains with haze, contrast and blur augmentation: the config's top-leve
 (Albumentations classes plus `Haze` from `src/mtd/augment/maritime.py`) replaces Ultralytics' default
 Albumentations step (D15, D17). The run log's `albumentations:` line should list `Haze`.
 
+**Visual inspection (FiftyOne, D16).** SeaShips val, SDS val (vessels) and all MODS frames with every
+run's final predictions (`runs/*/eval/mix_final_*`), TP/FP/FN per run, and saved patch views. It runs
+in a `uv --with` overlay, so the training venv is untouched:
+
+```bash
+export FIFTYONE_DO_NOT_TRACK=true
+uv run --with fiftyone python scripts/fiftyone_app.py build      # rebuild after each new final score
+bash scripts/setup_fiftyone_service.sh                           # Vast: portal service on port 10100
+uv run --with fiftyone python scripts/fiftyone_app.py serve      # or serve by hand on 127.0.0.1:15151
+```
+
+Useful in the App: the saved views `<run>_eval_patches` (filter `type` fp/fn) and
+`<run>_never_proposed`; filter `ground_truth` by `size_1280` or `best_<run>`, and `part` / `sequence`.
+
 `evaluate.py` scores val by default: COCO AP/AP50/AP75, AP and recall per native-pixel size bin
 (√area: tiny < 16, small 16–32, medium 32–96, large > 96), the PR/F1 curve, and the confidence
 threshold selected on val (`threshold_rule: max_f1` or `min_precision`). The held-out test split is
