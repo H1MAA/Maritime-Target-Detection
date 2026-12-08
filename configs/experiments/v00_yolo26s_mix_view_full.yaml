@@ -1,0 +1,26 @@
+# Probe v00 (D12/D13): e00's recipe and 100-epoch schedule on SeaShips train + 3,600 horizontal and oblique SDS train frames resized to 1280 (MODS-like vessel sizes); stopped after 15 epochs.
+name: v00_yolo26s_mix_view_full
+data: configs/data/mix_v00.yaml
+class_agnostic: true              # one "vessel" class (single_cls)
+model:
+  framework: ultralytics
+  weights: yolo26s.pt
+train:                            # passed as-is to ultralytics model.train()
+  imgsz: 1280
+  epochs: 100                     # e00's schedule; probes are stopped early (train.py --stop-after)
+  patience: 30
+  batch: 16
+  workers: 8
+  seed: 0
+  deterministic: true
+  cache: ram
+  device: 0
+  plots: true
+  save_period: 1                  # epoch<E>.pt per epoch for the watcher and for --resume
+  val: false                      # scripts/watch_epochs.py scores each epoch per dataset instead
+eval:
+  imgsz: 1280
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1          # selected on SeaShips val + SDS val (vessels) combined
+  min_precision: null

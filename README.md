@@ -90,6 +90,34 @@ uv sync --extra detr
 uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
 ```
 
+### Small-vessel probes and the P2 run (SeaShips + SeaDronesSee vessels)
+
+Design: `docs/superpowers/specs/2026-12-08-small-vessel-runs-design.md` (D12/D13 in the decision log).
+
+```bash
+# 1. mixes: vessel-only SDS labels (hard links), h00 near-horizontal 1280 tiles (~0.4 GB), image lists
+uv run python scripts/prepare_mixes.py --config configs/data/mix_h00.yaml configs/data/mix_v00.yaml
+# 2. one-time monitoring setup: Ultralytics TensorBoard logging + e00's reference curve
+uv run yolo settings tensorboard=True
+uv run python scripts/watch_epochs.py --reference e00_yolo26s_1280
+# 3. probes h00 then v00 (15 epochs of e00's 100-epoch schedule each), inside tmux
+tmux new -s probes
+bash scripts/run_probes.sh            # or: bash scripts/run_probes.sh v00 ; STOP_AFTER=10 bash ...
+# 4. the P2 run on the chosen mix (full schedule), inside tmux
+bash scripts/run_p00.sh v00           # resume: bash scripts/run_p00.sh v00 --resume runs/<name>/weights/epoch<E>.pt
+# compare everything scored so far (per-epoch means and full-MODS finals)
+uv run python scripts/compare_runs.py
+# resume a stopped probe to its full schedule
+uv run python scripts/train.py --config configs/experiments/v00_yolo26s_mix_view_full.yaml \
+    --resume runs/v00_yolo26s_mix_view_full/weights/epoch14.pt
+```
+
+`watch_epochs.py` scores each `weights/epoch<E>.pt` on SeaShips val, SDS val (vessels) and every 4th
+MODS frame, with the threshold selected on SeaShips + SDS val, and writes `runs/<name>/eval_by_epoch.csv`
+plus TensorBoard scalars (`runs/<name>/watch`). On this Vast instance TensorBoard runs as the portal's
+"Tensorboard" service, reading `runs/` (`TENSORBOARD_LOG_DIR` in `/workspace/.env`). Per-epoch
+checkpoints are 100 MB; the watcher keeps every 5th and the newest (`--keep-every 5`).
+
 `evaluate.py` scores val by default: COCO AP/AP50/AP75, AP and recall per native-pixel size bin
 (√area: tiny < 16, small 16–32, medium 32–96, large > 96), the PR/F1 curve, and the confidence
 threshold selected on val (`threshold_rule: max_f1` or `min_precision`). The held-out test split is

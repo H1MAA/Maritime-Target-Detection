@@ -1,0 +1,27 @@
+# P2 run (design 2026-12-08): YOLO26s with a stride-4 P2 head (yolo26s-p2.yaml), COCO yolo26s.pt weights where layers match, on the h00 mix; the full 100-epoch schedule, run overnight.
+name: p00_yolo26s_p2_mix_h00
+data: configs/data/mix_h00.yaml
+class_agnostic: true              # one "vessel" class (single_cls)
+model:
+  framework: ultralytics
+  weights: yolo26s-p2.yaml
+  pretrained: yolo26s.pt          # transfers the layers that match; the P2 branch and head start fresh
+train:                            # passed as-is to ultralytics model.train()
+  imgsz: 1280
+  epochs: 100                     # e00's schedule; probes are stopped early (train.py --stop-after)
+  patience: 30
+  batch: 8                        # P2 at 1280 runs out of memory at 16 on 24 GB (16.2 GB peak at 8); nbs 64 keeps the effective batch
+  workers: 8
+  seed: 0
+  deterministic: true
+  cache: ram
+  device: 0
+  plots: true
+  save_period: 1                  # epoch<E>.pt per epoch for the watcher and for --resume
+  val: false                      # scripts/watch_epochs.py scores each epoch per dataset instead
+eval:
+  imgsz: 1280
+  conf: 0.001
+  iou_match: 0.5
+  threshold_rule: max_f1          # selected on SeaShips val + SDS val (vessels) combined
+  min_precision: null

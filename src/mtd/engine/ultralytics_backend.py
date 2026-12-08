@@ -37,10 +37,48 @@ def train_kwargs(exp: dict, data_yaml: str | Path, run_dir: str | Path) -> dict:
             "exist_ok": True, "single_cls": bool(exp.get("class_agnostic", True))}
 
 
-def train(exp: dict, run_dir: Path, processed: Path) -> Path:
+def stop_after_callback(n: int):
+    """`on_fit_epoch_end` callback that ends training after the n-th epoch (1-based) while the
+    schedule (learning rate, close_mosaic) still follows the configured `epochs`. The epoch's
+    checkpoints are saved before the callback runs, so `weights/epoch{n-1}.pt` can be resumed."""
+    if n < 1:
+        raise ValueError(f"--stop-after must be >= 1, not {n}")
+
+    def cb(trainer) -> None:
+        if trainer.epoch + 1 >= n:
+            trainer.stop = True
+
+    return cb
+
+
+def check_resumable(ckpt: str | Path) -> None:
+    """Refuse a checkpoint without optimizer state: Ultralytics strips it from last.pt/best.pt at
+    the end of a run, so a stopped run resumes from its per-epoch checkpoint (save_period: 1)."""
+    import torch
+
+    ckpt = Path(ckpt)
+    if not ckpt.exists():
+        raise FileNotFoundError(ckpt)
+    state = torch.load(ckpt, map_location="cpu", weights_only=False)
+    if not state.get("optimizer"):
+        raise ValueError(f"{ckpt} has no optimizer state (stripped at the end of a run); resume "
+                         "from runs/<name>/weights/epoch<E>.pt instead")
+
+
+def train(exp: dict, run_dir: Path, processed: Path, stop_after: int | None = None,
+          resume: str | Path | None = None) -> Path:
     m = exp["model"]
-    _load(m["weights"], m.get("pretrained")).train(
-        **train_kwargs(exp, processed / "dataset.yaml", run_dir))
+    if resume:
+        check_resumable(resume)
+        model = _load(resume)
+    else:
+        model = _load(m["weights"], m.get("pretrained"))
+    if stop_after:
+        model.add_callback("on_fit_epoch_end", stop_after_callback(stop_after))
+    if resume:  # the checkpoint carries the original train args (epochs, data, project, name)
+        model.train(resume=str(resume))
+    else:
+        model.train(**train_kwargs(exp, processed / "dataset.yaml", run_dir))
     return best_weights(run_dir)
 
 

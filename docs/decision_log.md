@@ -180,3 +180,69 @@ Box counts: SDS val has 3,203 vessels (0 tiny, 150 small, 1,326 medium, 1,727 la
 - **Evidence for the next step:**
   - On MODS, e00 has **no** detection on any tiny ship, even at conf 0.001 and IoU ≥ 0.3. It covers 2.4% of small ships at IoU ≥ 0.5 (4.4% at IoU ≥ 0.3), against 31% of medium and 47% of large ones.
   - MODS frames already run at native scale at imgsz 1280, so this is not a downscaling loss. The model has never seen vessels this small: the smallest 5% of SeaShips vessels are about 75 px.
+
+## F2 · Finding: SeaDronesSee vessels by camera angle and size (2026-12-08)
+Gimbal pitch is degrees below the horizon (0 = level, 90 = straight down). The Trinity stills have no pitch but are nadir by design; the M210 1080p frames have no pitch. "Native" is √area in source pixels; "at 1280" is after resizing the whole frame to 1280 on its long side. Tiles are native 1280 px with 20% overlap.
+
+**SDS train (7,153 images, 11,685 vessels = boat + jetski):**
+
+| viewpoint | images | with vessel | vessels | % of vessels | native tiny / small / med / large | at 1280: tiny / small / med / large | median native px | 1280 tiles |
+|---|---|---|---|---|---|---|---|---|
+| near horizontal (≤ 10°) | 263 | 257 | 981 | 8.4 | 52 / 333 / 479 / 117 | 645 / 219 / 117 / 0 | 37 | 2,104 |
+| low oblique (10–30°) | 1,483 | 1,384 | 3,699 | 31.7 | 5 / 283 / 1,775 / 1,636 | 803 / 1,260 / 1,426 / 210 | 84 | 11,864 |
+| high oblique (30–60°) | 1,854 | 1,279 | 2,755 | 23.6 | 0 / 23 / 350 / 2,382 | 80 / 293 / 2,077 / 305 | 143 | 14,832 |
+| steep (60–80°) | 332 | 227 | 374 | 3.2 | 0 / 0 / 37 / 337 | 0 / 37 / 298 / 39 | 165 | 2,656 |
+| nadir (≥ 80°) | 615 | 399 | 737 | 6.3 | 7 / 384 / 222 / 124 | 7 / 377 / 223 / 130 | 29 | 1,595 |
+| Trinity stills (nadir, no pitch) | 1,338 | 1,097 | 2,548 | 21.8 | 1 / 7 / 1,498 / 1,042 | 747 / 1,141 / 579 / 81 | 83 | 32,112 |
+| M210 1080p (no pitch) | 1,268 | 405 | 591 | 5.1 | 0 / 89 / 332 / 170 | 15 / 185 / 253 / 138 | 57 | 2,536 |
+| **total** | 7,153 | 5,048 | 11,685 | 100 | 65 / 1,119 / 4,693 / 5,808 | 2,297 / 3,512 / 4,973 / 903 | 95 | 67,699 |
+
+Grouped: not nadir (horizontal + oblique ≤ 60°) is 3,600 images and 63.7% of vessels; near nadir (> 60° plus Trinity) is 2,285 images and 31.3%; unknown pitch is 5.1%.
+
+**SDS val (1,708 images, 3,203 vessels)** has no nadir frames (D7): horizontal 150 images / 457 vessels (14.3%), low oblique 488 / 1,364 (42.6%), high oblique 903 / 1,317 (41.1%), steep 167 / 65 (2.0%). At 1280: 553 tiny and 923 small vessels; native: 0 tiny, 150 small.
+
+**Size match with MODS** (vessel √area percentiles 5 / 25 / 50 / 75 / 95):
+- MODS ships, native: 10 / 21 / 34 / 58 / 131.
+- SDS train vessels, whole frame resized to 1280: 10 / 18 / 32 / 51 / 120.
+- SeaShips train: 74 / 164 / 275 / 424 / 636.
+
+**What follows:**
+- Resizing whole SDS frames to 1280 gives almost exactly the MODS size distribution: 2,297 tiny and 3,512 small vessels in train, against 65 and 1,119 at native size.
+- Native tiling yields small vessels only in the near-horizontal and nadir frames. It costs 67,699 tiles per epoch, 14× SeaShips train; the Trinity stills alone are 32,112 tiles for 22% of the vessels.
+- Near-horizontal frames at native size are the closest match to MODS in both viewpoint and size (median 37 px vs 34), at only 2,104 tiles.
+- SeaShips zoom-out cannot supply MODS-sized vessels: the median ship would have to shrink about 9×.
+
+## D12 · Two data-mix runs before choosing the small-vessel model (2026-12-08, planned)
+- **Choice (user):** two 50-epoch runs on the e00 recipe (YOLO26s, 1280, class-agnostic), each adding one SDS subset to SeaShips train:
+  - **h00 · SeaShips + near-horizontal SDS on native tiles:** 4,825 SeaShips images + 2,104 tiles from the 263 near-horizontal train frames. The tiles are cut to disk once (about 1 GB), because Ultralytics' `tile` applies to a whole dataset, not a subset. SeaShips is about 70% of the samples.
+  - **v00 · SeaShips + horizontal and oblique SDS frames resized to 1280:** 4,825 SeaShips images + 3,600 SDS frames (263 + 1,483 + 1,854; 2,920 with a vessel, so 680 are background-only). SeaShips is about 57% of the samples. Vessels by view: 981 horizontal / 3,699 low oblique / 2,755 high oblique.
+- **Why:** to measure whether MODS-like viewpoint at native size (h00) or a varied viewpoint at MODS-like sizes (v00) helps small and distant vessels, without losing SeaShips.
+- **Data handling (D11):** SDS swimmer, buoy and life-saving-appliance boxes are dropped and their images kept as background.
+- **Open:** the scoring protocol for the comparison, the P2 head (planned for the chosen mix) and the starting weights.
+
+## D13 · Probe protocol: fine-tune from e00, combined val, MODS as a monitored generalisation check (2026-12-08)
+- **Choice (user):**
+  - Val for mixed-data runs is SeaShips val plus SDS val. Results are reported combined and for each dataset alone.
+  - MODS is never trained on, but every experiment is scored on it, and the h00/v00 probes are scored on it after each epoch.
+- **Consequence:** MODS informs which data mix is chosen, so it is no longer a fully independent test. The report must say so; the SeaShips test stays untouched until the final model.
+- **Probe start (user):** h00 and v00 start from COCO `yolo26s.pt` with e00's 100-epoch schedule and are stopped after about 15 epochs. The comparison is epoch k against epoch k, against e00's own curve.
+  - The total epoch count must stay at 100: Ultralytics sets the learning rate at each epoch, and when mosaic switches off, from that total.
+  - The winner can later resume to its full schedule.
+  - Rejected: fine-tuning from e00, which answers a different question, and `epochs: 15`, whose learning-rate schedule is not comparable to e00's.
+  - Design: `docs/superpowers/specs/2026-12-08-small-vessel-runs-design.md`.
+- **Multi-stage training (user, 2026-12-08):** a two-stage row (e00 → winning mix, about 20–30 epochs) is an optional extra for tomorrow, run after the winning probe is resumed.
+  - For: about 3–5× less compute; starts from maritime features; SeaShips stays in the mix, so it is not forgotten.
+  - Against: e00's features are tuned to large ships, and it confounds data with extra training. It is therefore an extra row, not a replacement for the single-stage one.
+  - The usual order (auxiliary data first, a target-only stage last) is ruled out: a SeaShips-only last stage would erase the small-vessel skill.
+- **P2 staged start (to revisit when P2 runs):** freeze the transferred backbone for a few epochs while the new P2 branch and head learn (542 of 902 tensors are new), then unfreeze. The gain is uncertain, since YOLO's warm-up already protects new heads. Tonight's p00 is single-stage from COCO; use the staged start only if p00 trains unstably, or as a later ablation.
+
+## D14 · Probe and P2 build notes (2026-12-08)
+- **P2 batch:** `yolo26s-p2` at 1280 runs out of memory at batch 16 on the 24 GB RTX 3090, and peaks at 16.2 GB at batch 8. p00 therefore uses batch 8. Ultralytics accumulates gradients to a nominal batch of 64 (`nbs`), so the effective batch matches e00's.
+- **GPU sharing:** h00/v00 training at batch 16 takes about 19.8 GB; with the watcher predicting alongside (batch 4), the peak is about 22 GB.
+- **Checkpoints:** each per-epoch checkpoint is 100 MB, since it includes the optimizer state. The watcher keeps every 5th plus the newest (`--keep-every 5`), so a stopped run can always be resumed.
+- **Resume checked:** a run stopped with `--stop-after` and resumed from `epoch<E>.pt` continues the same learning-rate schedule (smoke test: epochs 1–2, then 3–4).
+- **e00 on the probes' protocol** (threshold 0.064, max F1 on SeaShips val + SDS val; full MODS):
+  - SeaShips val: AP50 0.959, AP 0.680. This equals R1, so the watcher agrees with `evaluate.py`.
+  - SDS val: recall 0.209.
+  - MODS: AP50 0.109, recall 0.098, tiny 0.000, small 0.003.
+  - The combined-val threshold is far lower than e00's own 0.335, which raises MODS recall from 0.053 to 0.098. **Compare runs only at thresholds chosen by the same rule.**

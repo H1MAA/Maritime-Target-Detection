@@ -1,0 +1,17 @@
+# h00 mix (D12): SeaShips train + SeaDronesSee near-horizontal train frames (gimbal pitch <= 10 deg)
+# as native-pixel 1280 tiles (20% overlap), cut to disk once. SDS labels are vessels only (boat,
+# jetski -> class 0); other boxes are dropped and their images kept as background (D11).
+# Val = SeaShips val + SDS val (vessels, whole frames). Build: scripts/prepare_mixes.py.
+name: mix_h00
+format: mix
+out_dir: data/processed/mix/h00
+vessel_dir: data/processed/mix/sds_vessel   # shared by every mix
+seaships_dir: data/processed/seaships
+sds_dir: data/processed/seadronessee
+sds_splits: data/splits/seadronessee
+sds_vessel_ids: [1, 2]                      # boat, jetski in configs/data/seadronessee.yaml
+sds_views: [horizontal]
+sds_mode: tiles
+tile: 1280
+tile_overlap: 0.2
+min_visible: 0.5                            # keep a cut box if >= 50% of it is inside the tile

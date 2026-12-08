@@ -86,8 +86,10 @@ def coco_ap(gt: dict, dets: list[dict]) -> dict:
 
 
 def evaluate_split(gt: dict, dets: list[dict], iou_match: float = 0.5, rule: str = "max_f1",
-                   min_precision: float | None = None, threshold: float | None = None) -> dict:
-    """COCO AP + operating point. `threshold=None` selects one (val); pass the val one for test."""
+                   min_precision: float | None = None, threshold: float | None = None,
+                   with_ap: bool = True) -> dict:
+    """COCO AP + operating point. `threshold=None` selects one (val); pass the val one for test.
+    `with_ap=False` skips pycocotools (`coco` is None) when only the operating point is needed."""
     gt_by_img, det_by_img = defaultdict(list), defaultdict(list)
     for a in gt["annotations"]:
         gt_by_img[a["image_id"]].append(a)
@@ -115,7 +117,7 @@ def evaluate_split(gt: dict, dets: list[dict], iou_match: float = 0.5, rule: str
     if threshold is None:
         threshold = select_threshold(curve, rule, min_precision)
     return {
-        "coco": coco_ap(gt, dets),
+        "coco": coco_ap(gt, dets) if with_ap else None,
         "operating_point": metrics_at(scores, tps, n_gt, threshold),
         "recall_by_size": recall_by_bin_at(gt_scores, np.array(bins), threshold, SIZE_BINS),
         "curve": curve,

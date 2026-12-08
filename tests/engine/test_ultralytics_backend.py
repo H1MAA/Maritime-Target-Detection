@@ -51,3 +51,39 @@ def test_predict_kwargs_reject_overriding_core_args():
     from mtd.engine.ultralytics_backend import predict_kwargs
     with pytest.raises(ValueError, match="conf"):
         predict_kwargs({"eval": {"predict_args": {"conf": 0.5}}}, 1280, 0.001)
+
+
+class _Trainer:
+    def __init__(self, epoch):
+        self.epoch, self.stop = epoch, False
+
+
+def test_stop_after_callback_stops_on_the_nth_epoch():
+    from mtd.engine.ultralytics_backend import stop_after_callback
+    cb = stop_after_callback(15)
+    t = _Trainer(13)            # 0-based: the 14th epoch
+    cb(t)
+    assert t.stop is False
+    t = _Trainer(14)            # the 15th epoch -> stop (after it is saved)
+    cb(t)
+    assert t.stop is True
+
+
+def test_stop_after_callback_rejects_nonpositive():
+    from mtd.engine.ultralytics_backend import stop_after_callback
+    with pytest.raises(ValueError):
+        stop_after_callback(0)
+
+
+def test_check_resumable_needs_optimizer_state(tmp_path):
+    import torch
+
+    from mtd.engine.ultralytics_backend import check_resumable
+    ok, stripped = tmp_path / "epoch14.pt", tmp_path / "last.pt"
+    torch.save({"epoch": 14, "optimizer": {"state": {}}}, ok)
+    torch.save({"epoch": -1, "optimizer": None}, stripped)
+    check_resumable(ok)
+    with pytest.raises(ValueError, match="optimizer"):
+        check_resumable(stripped)
+    with pytest.raises(FileNotFoundError):
+        check_resumable(tmp_path / "missing.pt")

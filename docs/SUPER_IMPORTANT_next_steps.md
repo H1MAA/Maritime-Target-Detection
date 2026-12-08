@@ -7,16 +7,20 @@ requires, and how far each deliverable is, is in §7.
 
 ---
 
-## 1 · Where we stopped
+## 1 · Where we stopped (updated 2026-12-08, evening)
 
-- **We are in a design discussion, not in the middle of a task.** Nothing is running and nothing is
-  half-built.
-- The Task-6 run (s01) was **not** started. The user paused to rethink the overall approach first,
-  because the three datasets differ in viewpoint, classes and object size, and the zero-shot results
-  (R2) showed that a SeaShips-only model does not solve the small/distant-vessel part of the brief.
-- **Scope is settled (D11): class-agnostic vessels, SeaShips test as headline, MODS test-only.**
-  **The next step is to choose the approach in §6** (A / B / C; C recommended, with A's 15-min
-  measurement first), then write a short design doc, and only then spend GPU time.
+- **Approach chosen:** joint SeaShips + SDS vessel training, then a P2 head. Data facts: F2. Runs: D12. Protocol: D13. Build notes: D14. Design: `docs/superpowers/specs/2026-12-08-small-vessel-runs-design.md`.
+- **Built and tested:**
+  - the mixes (`scripts/prepare_mixes.py`);
+  - `train.py --stop-after/--resume`;
+  - the per-epoch watcher with TensorBoard (`scripts/watch_epochs.py`);
+  - the launch scripts `scripts/run_probes.sh` and `scripts/run_p00.sh`, which the user starts in tmux;
+  - `scripts/compare_runs.py`.
+- **Next:**
+  1. The user runs the h00/v00 probes (15 epochs each) and picks the mix by SeaShips val against e00 and by small-vessel recall on SDS val and MODS.
+  2. p00 (P2) on that mix runs overnight.
+  3. Tomorrow: resume the winning probe to its full schedule; optionally the two-stage row (e00 → mix).
+- **Deadline: Thursday 2026-12-10.**
 
 ## 2 · What survives a lost machine
 
@@ -260,8 +264,8 @@ selection.
 reasoning — not use of a specific model family." The interviewer added that the reasoning behind
 each choice is graded as much as the scores.
 
-**Time limit:** at most 2 weeks. The first design note is dated 2026-12-05, so plan for about
-**2026-12-19**.
+**Deadline: Thursday 2026-12-10** (user, 2026-12-08). This replaces the earlier estimate of
+2026-12-19, which assumed the full 2 weeks of the brief.
 
 **Not started at all (must fit in the remaining time):**
 1. the small-target model (approach C or alternative);
