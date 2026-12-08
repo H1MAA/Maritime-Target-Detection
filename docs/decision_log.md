@@ -246,3 +246,33 @@ Grouped: not nadir (horizontal + oblique ≤ 60°) is 3,600 images and 63.7% of 
   - SDS val: recall 0.209.
   - MODS: AP50 0.109, recall 0.098, tiny 0.000, small 0.003.
   - The combined-val threshold is far lower than e00's own 0.335, which raises MODS recall from 0.053 to 0.098. **Compare runs only at thresholds chosen by the same rule.**
+
+## R3 · Probe results and the appearance test (2026-12-08)
+**Probes at epoch 15** (`runs/compare_probes.md`; threshold = max F1 on SeaShips val + SDS val; full MODS):
+
+| run | thr | SeaShips AP50 / AP | SDS R | SDS tiny / small R @1280 | MODS AP50 | MODS R | MODS tiny / small R |
+|---|---|---|---|---|---|---|---|
+| e00 (final, D14) | 0.064 | 0.959 / 0.680 | 0.209 | 0.000 / 0.138 | 0.109 | 0.098 | 0.000 / 0.003 |
+| h00 epoch 15 | 0.209 | 0.951 / 0.614 | 0.680 | 0.454 / 0.673 | 0.094 | 0.072 | 0.000 / 0.002 |
+| v00 epoch 15 | 0.387 | 0.943 / 0.624 | 0.883 | 0.631 / 0.887 | 0.143 | 0.085 | 0.004 / 0.012 |
+
+- Both probes track e00's SeaShips curve at equal epochs; the SDS share does not hurt SeaShips.
+- v00 beats h00 on every view, and on MODS AP50 (+50%). **v00 is the chosen mix.**
+
+**Appearance test** (`scripts/appearance_test.py`, `reports/tables/appearance_test.md`, crops in `reports/figures/appearance/`). For each GT vessel: the best score of any overlapping detection, kept down to conf 0.001, with size bins at the 1280 input. For v00:
+
+| | n | no detection at any score (IoU 0.5 / 0.1) | seen, below threshold | found |
+|---|---|---|---|---|
+| SDS tiny | 553 | 8.1% / 2.0% | 28.7% | 63.1% |
+| MODS tiny | 3,672 | **95.3% / 87.5%** | 4.4% | 0.4% |
+| MODS small | 8,941 | **87.1% / 77.1%** | 11.6% | 1.2% |
+
+- **Size is not the barrier.** At the same pixel size, v00 proposes 92% of tiny SDS vessels but only 5% of tiny MODS ships.
+- **Most MODS small ships are not even proposed:** their objectness is below 0.001, so the model treats them as background. A low threshold or a lower operating point cannot recover them. Loose matching (IoU 0.1) recovers only 8–10 points, so hull-only boxes are a minor factor.
+- **By eye** (crop grids):
+  - The missed ships are mostly moored or harbour boats against piers, buildings, hills and other boats, many in haze.
+  - The ships found are isolated boats on open water near the horizon.
+  - The model has learned "small object on open water = vessel". Context and appearance, not pixel size, decide what it proposes.
+- **Implications:**
+  - P2 (more spatial detail) addresses size, so it is not expected to move MODS much. It is still the test for SDS tiny recall (63%).
+  - The MODS gap needs appearance and context variety in training: vessels against shoreline and harbour backgrounds, haze, and low-angle views. MODS itself cannot be trained on (D11), so this is a limitation and a production next step.

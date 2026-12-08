@@ -8,11 +8,21 @@ network input scale ("what the detector sees"), next to the native-pixel bins of
 from __future__ import annotations
 
 import copy
+import json
 import re
 import time
 from collections import defaultdict
 from pathlib import Path
 
+from mtd.eval.coco_eval import filter_gt_classes, to_agnostic
+from mtd.utils.config import load_config, repo_path
+
+# part -> (data config, GT file, vessel categories or None for all)
+PARTS = {
+    "seaships": ("configs/data/seaships.yaml", "val.json", None),
+    "sds": ("configs/data/seadronessee.yaml", "val.json", ["boat", "jetski"]),
+    "mods": ("configs/data/mods.yaml", "all.json", ["ship"]),
+}
 MODS_STEM = re.compile(r"^(?P<seq>.+)_(?P<frame>\d+)L$")
 CKPT = re.compile(r"^epoch(\d+)\.pt$")
 
@@ -84,3 +94,19 @@ def ready_checkpoints(wdir: Path, done: set[int], training: bool,
             continue
         out.append((int(m[1]), p))
     return sorted(out)
+
+
+def load_part(name: str, mods_every: int, limit: int | None) -> tuple[dict, Path]:
+    cfg_path, gt_file, classes = PARTS[name]
+    root = repo_path(load_config(repo_path(cfg_path))["out_dir"])
+    gt = json.loads((root / "annotations" / gt_file).read_text())
+    if classes:
+        gt = filter_gt_classes(gt, classes)
+    gt = to_agnostic(gt)
+    if name == "mods" and mods_every > 1:
+        gt = subsample_mods(gt, mods_every)
+    if limit:
+        keep = {im["id"] for im in gt["images"][:limit]}
+        gt = {**gt, "images": gt["images"][:limit],
+              "annotations": [a for a in gt["annotations"] if a["image_id"] in keep]}
+    return gt, root / "images"

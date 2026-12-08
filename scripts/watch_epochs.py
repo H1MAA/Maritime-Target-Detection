@@ -24,36 +24,14 @@ from pathlib import Path
 import pandas as pd
 
 from mtd.engine import get_backend
-from mtd.eval.coco_eval import evaluate_split, filter_gt_classes, to_agnostic
+from mtd.eval.coco_eval import evaluate_split
 from mtd.eval.cross import with_tiling
-from mtd.eval.multi import merge_parts, ready_checkpoints, subsample_mods, to_input_scale
+from mtd.eval.multi import PARTS, load_part, merge_parts, ready_checkpoints, to_input_scale
 from mtd.infer.predict import to_coco_results
 from mtd.utils.config import load_config, repo_path
 
-# part -> (data config, GT file, vessel categories or None for all)
-PARTS = {
-    "seaships": ("configs/data/seaships.yaml", "val.json", None),
-    "sds": ("configs/data/seadronessee.yaml", "val.json", ["boat", "jetski"]),
-    "mods": ("configs/data/mods.yaml", "all.json", ["ship"]),
-}
 VAL_PARTS = ("seaships", "sds")       # threshold selection
 BINS = ("tiny", "small", "medium", "large")
-
-
-def load_part(name: str, mods_every: int, limit: int | None) -> tuple[dict, Path]:
-    cfg_path, gt_file, classes = PARTS[name]
-    root = repo_path(load_config(repo_path(cfg_path))["out_dir"])
-    gt = json.loads((root / "annotations" / gt_file).read_text())
-    if classes:
-        gt = filter_gt_classes(gt, classes)
-    gt = to_agnostic(gt)
-    if name == "mods" and mods_every > 1:
-        gt = subsample_mods(gt, mods_every)
-    if limit:
-        keep = {im["id"] for im in gt["images"][:limit]}
-        gt = {**gt, "images": gt["images"][:limit],
-              "annotations": [a for a in gt["annotations"] if a["image_id"] in keep]}
-    return gt, root / "images"
 
 
 def predict(exp, weights, gt, img_dir, batch):
@@ -84,10 +62,16 @@ def part_metrics(prefix: str, gt: dict, dets: list, thr: float, imgsz: int | Non
     return out
 
 
-def score(exp: dict, weights: Path, parts: dict, batch: int, sds_tiles: bool = False) -> dict:
-    """One row: threshold from combined val, then every part at it."""
+def score(exp: dict, weights: Path, parts: dict, batch: int, sds_tiles: bool = False,
+          save_dir: Path | None = None) -> dict:
+    """One row: threshold from combined val, then every part at it. With `save_dir`, each part's
+    COCO detections (conf >= the eval floor, image ids of that part's GT) are written there."""
     imgsz = exp["eval"]["imgsz"]
     dets = {name: predict(exp, weights, gt, img_dir, batch) for name, (gt, img_dir) in parts.items()}
+    if save_dir:
+        save_dir.mkdir(parents=True, exist_ok=True)
+        for name, d in dets.items():
+            (save_dir / f"predictions_{name}.json").write_text(json.dumps(d))
     gt_val, dets_val, _ = merge_parts({p: (parts[p][0], dets[p]) for p in VAL_PARTS})
     comb = evaluate_split(gt_val, dets_val, 0.5, rule=exp["eval"].get("threshold_rule", "max_f1"),
                           min_precision=exp["eval"].get("min_precision"))
@@ -191,9 +175,8 @@ def main() -> None:
             weights = ckpts[-1][1] if ckpts else run_dir / "weights" / "last.pt"
         parts = {p: load_part(p, 1, args.limit) for p in PARTS}
         t0 = time.time()
-        row = score(exp, weights, parts, args.batch, sds_tiles=True)
         out = run_dir / "eval" / f"mix_final_{Path(weights).stem}"
-        out.mkdir(parents=True, exist_ok=True)
+        row = score(exp, weights, parts, args.batch, sds_tiles=True, save_dir=out)
         (out / "metrics.json").write_text(json.dumps(
             {"experiment": exp["name"], "weights": str(weights), "mods": "all frames",
              "threshold_source": "max F1 on SeaShips val + SDS val (vessels)",
