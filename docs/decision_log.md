@@ -276,3 +276,32 @@ Grouped: not nadir (horizontal + oblique ≤ 60°) is 3,600 images and 63.7% of 
 - **Implications:**
   - P2 (more spatial detail) addresses size, so it is not expected to move MODS much. It is still the test for SDS tiny recall (63%).
   - The MODS gap needs appearance and context variety in training: vessels against shoreline and harbour backgrounds, haze, and low-angle views. MODS itself cannot be trained on (D11), so this is a limitation and a production next step.
+
+## D15 · Closing the MODS context gap: options, and what runs now (2026-12-08)
+R3 shows the MODS misses are context and appearance (moored or harbour boats against shore clutter, haze), not size. MODS cannot be trained on (D11), so the fix has to come from SeaShips/SDS or outside data. Options:
+
+| | option | what it adds | cost |
+|---|---|---|---|
+| A | **Far-field SeaShips composites**: shrink SeaShips frames 2–4× and tile them into a grid (plus haze), and add a far-field SeaShips val built the same way | small vessels *in shoreline and harbour context*, which SDS (open water, drone view) lacks | a mix builder, ~15-epoch probe |
+| B | Copy-paste small boats onto shoreline backgrounds | context variety | blending artefacts; more code |
+| C | **Haze, contrast and blur augmentation** | the photometric side of MODS (haze, flat contrast, soft focus) | small; done (below) |
+| D | External data (SMD, ABOShips) | real shoreline small vessels | download, licence and label mapping; least time |
+
+- **Recommended:** A + C. **Sequencing (user, 2026-12-08):** launch P2 now with C; probe A (with C) against v00 tomorrow, 15 epochs, same protocol (D13); B and D are recorded for the report's next steps.
+- **C as run in p00** (`augment:` in `configs/experiments/p00_yolo26s_p2_mix_v00.yaml`, transforms in `src/mtd/augment/maritime.py`):
+  - `Haze` p 0.3: I = J·t + A(1 − t), t ∈ [0.6, 0.9], airlight 190–240 (slightly blue), t falls by 0.2 toward the top of the frame so the far field is hazier.
+  - `RandomBrightnessContrast` p 0.3: brightness ±0.1, contrast −0.4…+0.1 (mostly contrast loss).
+  - `OneOf(GaussianBlur 3–5, MotionBlur 3–7)` p 0.2; kernels kept small so tiny boats survive.
+  - These replace Ultralytics' default Albumentations list (blur/median/gray/CLAHE at p 0.01). HSV, mosaic, scale and flip are unchanged.
+  - Example grid: `reports/figures/augment/maritime_augs.jpg`.
+- **Confound:** p00 differs from v00 in both the P2 head and C, so p00 vs v00 cannot separate the two. A clean split needs a v00 + C row (or p00 without C); tomorrow's option-A probe with C gives a second data point on C.
+
+## D16 · FiftyOne for visual inspection across datasets (2026-12-08, planned)
+- **Need:** browse SeaShips val, SDS val (vessels) and MODS side by side, with each model's predictions, filter by size bin and score, and look at missed vessels as patches.
+- **Choice: FiftyOne**, as an optional `viz` dependency with `scripts/fiftyone_app.py`. It loads the saved `predictions_{seaships,sds,mods}.json` from each run's `mix_final_*` folder (e00, h00, v00, later p00) as per-model label fields, runs its COCO-style evaluation per model (TP/FP/FN tags), and opens the patches view.
+- **Why not our own grids:** the appearance-test crops (R3) answer one question; FiftyOne answers ad-hoc ones (which boats does v00 find that e00 misses? what do FPs on SDS look like?) without new code each time.
+- **Serving:** on port 10100 behind the Caddy token edge (an `/etc/portal.yaml` entry), so it is reachable from the portal; telemetry off (`FIFTYONE_DO_NOT_TRACK=true`); images stay on the instance. CPU only, so it runs alongside training.
+
+## D17 · Augmentations through the config (2026-12-08)
+- Experiment configs take a top-level `augment:` list of `{name, p, **kwargs}` (an Albumentations class or `Haze`; `OneOf` nests `transforms:`). The backend builds the transforms and passes them as Ultralytics' `augmentations` train arg; setting `augmentations` under `train:` is refused.
+- Ultralytics stores them in checkpoints with `A.to_dict` and restores them in the dataloader with `A.from_dict`. If a restore fails, Ultralytics logs one line and **silently trains without any Albumentations step**, so the backend imports `mtd.augment.maritime` before training or resuming. Check the `albumentations:` line in the run log lists Haze.

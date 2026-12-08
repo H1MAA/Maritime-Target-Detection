@@ -1,4 +1,5 @@
 # P2 run (design 2026-12-08): YOLO26s with a stride-4 P2 head (yolo26s-p2.yaml), COCO yolo26s.pt weights where layers match, on the v00 mix; the full 100-epoch schedule, run overnight.
+# Adds haze/contrast/blur (D15 option C) after the R3 appearance test, so p00 vs v00 mixes P2 and these augments.
 name: p00_yolo26s_p2_mix_v00
 data: configs/data/mix_v00.yaml
 class_agnostic: true              # one "vessel" class (single_cls)
@@ -19,6 +20,21 @@ train:                            # passed as-is to ultralytics model.train()
   plots: true
   save_period: 1                  # epoch<E>.pt per epoch for the watcher and for --resume
   val: false                      # scripts/watch_epochs.py scores each epoch per dataset instead
+augment:                          # Albumentations list (src/mtd/augment/maritime.py); replaces Ultralytics' default blur/CLAHE
+  - name: Haze                    # I = J t + A (1 - t), denser toward the top (far field)
+    p: 0.3
+    t_range: [0.6, 0.9]
+    airlight_range: [190, 240]
+    gradient: 0.2
+  - name: RandomBrightnessContrast # mostly contrast loss (flat, low-contrast sea and shore)
+    p: 0.3
+    brightness_limit: [-0.1, 0.1]
+    contrast_limit: [-0.4, 0.1]
+  - name: OneOf                   # defocus or platform/camera motion; kernels kept small for tiny boats
+    p: 0.2
+    transforms:
+      - {name: GaussianBlur, p: 1.0, blur_limit: [3, 5]}
+      - {name: MotionBlur, p: 1.0, blur_limit: [3, 7]}
 eval:
   imgsz: 1280
   conf: 0.001

@@ -87,3 +87,17 @@ def test_check_resumable_needs_optimizer_state(tmp_path):
         check_resumable(stripped)
     with pytest.raises(FileNotFoundError):
         check_resumable(tmp_path / "missing.pt")
+
+
+def test_train_kwargs_build_augmentations_from_config(tmp_path):
+    exp = {**EXP, "augment": [{"name": "Haze", "p": 0.3},
+                              {"name": "GaussianBlur", "p": 0.2, "blur_limit": [3, 5]}]}
+    kw = train_kwargs(exp, tmp_path / "d.yaml", tmp_path / "r")
+    assert [type(t).__name__ for t in kw["augmentations"]] == ["Haze", "GaussianBlur"]
+    assert "augmentations" not in train_kwargs(EXP, tmp_path / "d.yaml", tmp_path / "r")
+
+
+def test_train_kwargs_reject_augmentations_under_train(tmp_path):
+    exp = {**EXP, "train": {**EXP["train"], "augmentations": []}}
+    with pytest.raises(ValueError, match="augmentations"):
+        train_kwargs(exp, tmp_path / "d.yaml", tmp_path / "r")

@@ -7,7 +7,8 @@ from pathlib import Path
 
 from mtd.infer.predict import Prediction
 
-OWNED = ("data", "project", "name", "single_cls", "exist_ok")  # set by the runner, not the config
+OWNED = ("data", "project", "name", "single_cls", "exist_ok",  # set by the runner, not the config
+         "augmentations")                                           # built from top-level `augment:`
 
 
 def model_class_name(weights: str | Path) -> str:
@@ -33,8 +34,13 @@ def train_kwargs(exp: dict, data_yaml: str | Path, run_dir: str | Path) -> dict:
     if clash:
         raise ValueError(f"remove {clash} from `train:`; the runner sets them")
     run_dir = Path(run_dir)
-    return {**train, "data": str(data_yaml), "project": str(run_dir.parent), "name": run_dir.name,
-            "exist_ok": True, "single_cls": bool(exp.get("class_agnostic", True))}
+    kw = {**train, "data": str(data_yaml), "project": str(run_dir.parent), "name": run_dir.name,
+          "exist_ok": True, "single_cls": bool(exp.get("class_agnostic", True))}
+    if exp.get("augment"):  # replaces Ultralytics' default Albumentations list (blur/CLAHE at p=0.01)
+        from mtd.augment.maritime import build_augmentations
+
+        kw["augmentations"] = build_augmentations(exp["augment"])
+    return kw
 
 
 def stop_after_callback(n: int):
@@ -68,6 +74,8 @@ def check_resumable(ckpt: str | Path) -> None:
 def train(exp: dict, run_dir: Path, processed: Path, stop_after: int | None = None,
           resume: str | Path | None = None) -> Path:
     m = exp["model"]
+    import mtd.augment.maritime  # noqa: F401  registers Haze so A.from_dict restores it (resume, workers)
+
     if resume:
         check_resumable(resume)
         model = _load(resume)

@@ -118,6 +118,10 @@ plus TensorBoard scalars (`runs/<name>/watch`). On this Vast instance TensorBoar
 "Tensorboard" service, reading `runs/` (`TENSORBOARD_LOG_DIR` in `/workspace/.env`). Per-epoch
 checkpoints are 100 MB; the watcher keeps every 5th and the newest (`--keep-every 5`).
 
+p00 also trains with haze, contrast and blur augmentation: the config's top-level `augment:` list
+(Albumentations classes plus `Haze` from `src/mtd/augment/maritime.py`) replaces Ultralytics' default
+Albumentations step (D15, D17). The run log's `albumentations:` line should list `Haze`.
+
 `evaluate.py` scores val by default: COCO AP/AP50/AP75, AP and recall per native-pixel size bin
 (√area: tiny < 16, small 16–32, medium 32–96, large > 96), the PR/F1 curve, and the confidence
 threshold selected on val (`threshold_rule: max_f1` or `min_precision`). The held-out test split is

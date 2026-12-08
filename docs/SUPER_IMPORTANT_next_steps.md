@@ -16,10 +16,14 @@ requires, and how far each deliverable is, is in §7.
   - the per-epoch watcher with TensorBoard (`scripts/watch_epochs.py`);
   - the launch scripts `scripts/run_probes.sh` and `scripts/run_p00.sh`, which the user starts in tmux;
   - `scripts/compare_runs.py`.
-- **Next:**
-  1. The user runs the h00/v00 probes (15 epochs each) and picks the mix by SeaShips val against e00 and by small-vessel recall on SDS val and MODS.
-  2. p00 (P2) on that mix runs overnight.
-  3. Tomorrow: resume the winning probe to its full schedule; optionally the two-stage row (e00 → mix).
+- **Done tonight:** h00/v00 probes (R3); **v00 is the chosen mix**. Appearance test (R3): MODS misses are context and appearance, not size.
+- **Running overnight:** p00 = P2 on v00 with haze/contrast/blur (D15 option C, D17), launched in tmux session `p00` with `bash scripts/run_p00.sh v00`; log `runs/p00_yolo26s_p2_mix_v00.log`.
+- **Next (2026-12-09):**
+  1. Read p00's per-epoch curve and final score against v00 and e00 (`runs/compare_p00.md`). p00 vs v00 mixes P2 and C (D15).
+  2. FiftyOne set up for inspection (D16).
+  3. Probe option A (far-field SeaShips composites + far-field SS val) with C, 15 epochs, against v00 (D15).
+  4. Resume the winner to its full schedule; optionally the two-stage row (e00 → mix, D13).
+  5. Deliverables (§7): error analysis, latency benchmark, demo video, README results, technical report.
 - **Deadline: Thursday 2026-12-10.**
 
 ## 2 · What survives a lost machine
