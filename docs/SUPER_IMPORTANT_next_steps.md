@@ -17,13 +17,13 @@ requires, and how far each deliverable is, is in §7.
   - the launch scripts `scripts/run_probes.sh` and `scripts/run_p00.sh`, which the user starts in tmux;
   - `scripts/compare_runs.py`.
 - **Done tonight:** h00/v00 probes (R3); **v00 is the chosen mix**. Appearance test (R3): MODS misses are context and appearance, not size.
-- **Running overnight:** p00 = P2 on v00 with haze/contrast/blur (D15 option C, D17), launched in tmux session `p00` with `bash scripts/run_p00.sh v00`; log `runs/p00_yolo26s_p2_mix_v00.log`.
+- **p00 done (R4):** P2 on v00 with haze/contrast/blur, 100 epochs. Small-vessel and MODS scores peak around epoch 50, then the model memorises the SDS training videos (train-vs-val check). Choose epoch 50 (`epoch49.pt`) by combined val; its full final score is not run yet.
+- **FiftyOne (D16)** is serving e00, h00, v00 and p00 on the portal (port 10100).
 - **Next (2026-12-09):**
-  1. Read p00's per-epoch curve and final score against v00 and e00 (`runs/compare_p00.md`). p00 vs v00 mixes P2 and C (D15).
-  2. FiftyOne set up for inspection (D16).
-  3. Probe option A (far-field SeaShips composites + far-field SS val) with C, 15 epochs, against v00 (D15).
-  4. Resume the winner to its full schedule; optionally the two-stage row (e00 → mix, D13).
-  5. Deliverables (§7): error analysis, latency benchmark, demo video, README results, technical report.
+  1. Full final score of p00 epoch 50 (`watch_epochs.py --final --weights runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`).
+  2. Probe option A (far-field SeaShips composites + far-field SS val) with C, against v00 (D15), and consider thinning SDS frames (R4).
+  3. Resume the winner for about 50 epochs, choosing the checkpoint by val (R4); optionally the two-stage row (D13).
+  4. Deliverables (§7): error analysis, latency benchmark, demo video, README results, technical report.
 - **Deadline: Thursday 2026-12-10.**
 
 ## 2 · What survives a lost machine

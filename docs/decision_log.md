@@ -306,3 +306,41 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
 ## D17 · Augmentations through the config (2026-12-08)
 - Experiment configs take a top-level `augment:` list of `{name, p, **kwargs}` (an Albumentations class or `Haze`; `OneOf` nests `transforms:`). The backend builds the transforms and passes them as Ultralytics' `augmentations` train arg; setting `augmentations` under `train:` is refused.
 - Ultralytics stores them in checkpoints with `A.to_dict` and restores them in the dataloader with `A.from_dict`. If a restore fails, Ultralytics logs one line and **silently trains without any Albumentations step**, so the backend imports `mtd.augment.maritime` before training or resuming. Check the `albumentations:` line in the run log lists Haze.
+
+## R4 · P2 run (p00) results and the late-epoch overfitting check (2026-12-09)
+**Final, end of run (epoch 100)** (`runs/compare_p00.md`; threshold = max F1 on SeaShips val + SDS val; full MODS):
+
+| run | thr | SeaShips AP50 / AP | SDS R | SDS tiny / small R @1280 | SDS tiled tiny / small R | MODS AP50 | MODS R | MODS small R |
+|---|---|---|---|---|---|---|---|---|
+| e00 (D14) | 0.064 | 0.959 / 0.680 | 0.209 | 0.000 / 0.138 | – | 0.109 | 0.098 | 0.003 |
+| v00 epoch 15 (R3) | 0.387 | 0.943 / 0.624 | 0.883 | 0.631 / 0.887 | 0.904 / 0.923 | 0.143 | 0.085 | 0.012 |
+| p00 epoch 100 | 0.190 | 0.937 / 0.668 | 0.895 | 0.664 / 0.894 | 0.738 / 0.919 | 0.094 | 0.063 | 0.009 |
+
+- **The per-epoch curve** (`runs/p00_yolo26s_p2_mix_v00/eval_by_epoch.csv`; means over 5 epochs) peaks around epochs 46–50:
+  - SeaShips AP 0.679, SDS tiny R 0.809, MODS AP50 0.154 (every 4th frame).
+  - After that, SeaShips stays flat while SDS tiny R falls to about 0.70 and MODS AP50 to about 0.10.
+  - The combined val ranks epochs 40–54 best (val AP, AP50 and F1). **The run's checkpoint should be chosen by val, which points to epoch 50 (`epoch49.pt`), not the end of the run.**
+- **Train-vs-val check** (`scripts/overfit_check.py`, `reports/tables/overfit_check_p00_yolo26s_p2_mix_v00.md`). The same metrics on 1,500 sampled SDS training frames and 500 SeaShips training frames as on val, at epochs 25/50/90/100:
+
+| epoch | SDS AP train / val | SDS AP tiny train / val | SDS tiny R@0.25 train / val | tiny never proposed train / val | tiny median best score train / val | SeaShips AP train / val |
+|---|---|---|---|---|---|---|
+| 25 | 0.733 / 0.589 | 0.515 / 0.358 | 0.916 / 0.738 | 4.8% / 8.5% | 0.68 / 0.59 | 0.798 / 0.646 |
+| 50 | 0.794 / 0.592 | 0.612 / 0.396 | 0.935 / 0.841 | 3.5% / 7.1% | 0.69 / 0.64 | 0.866 / 0.679 |
+| 90 | 0.838 / 0.574 | 0.671 / 0.354 | 0.940 / 0.687 | 1.6% / 11.9% | 0.75 / 0.57 | 0.905 / 0.674 |
+| 100 | 0.842 / 0.565 | 0.674 / 0.339 | 0.941 / 0.633 | 1.8% / 14.3% | 0.75 / 0.51 | 0.908 / 0.668 |
+
+- **Confirmed: memorisation of the training videos after epoch 50.**
+  - From epoch 50 to 100, tiny vessels on SDS train keep improving: AP 0.61 → 0.67, never proposed 3.5% → 1.8%.
+  - On SDS val (other source videos, D7) they get worse: AP 0.40 → 0.34, never proposed 7.1% → 14.3%.
+  - The train–val gap in tiny AP grows from 0.22 to 0.34.
+  - SeaShips shows the same pattern more mildly: train AP +0.04, val −0.01.
+- **It is not only a lower score.** Val tiny vessels lose rank (AP) and are increasingly not proposed at all. A lower threshold would not recover them.
+- **Why SDS is prone to it:** 3,600 training frames from few videos, with near-duplicate neighbouring frames; small vessels are a minority of the loss next to SeaShips' large boxes; the low-learning-rate tail lets the model fit those particular scenes.
+- **Implications:**
+  1. Select checkpoints by combined val (epoch 50 for p00).
+  2. Schedules of about 50 epochs on this mix.
+  3. Thin out the SDS training frames (every k-th frame per video) to cut near-duplicates.
+  4. More varied data (D15 option A) is the real fix for MODS.
+- **Caveats:**
+  - p00 vs v00 still mixes the P2 head and the augments (D15).
+  - v00 has no long-schedule curve, so whether P2 overfits more than the baseline is untested.
