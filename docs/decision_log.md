@@ -432,7 +432,7 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 
 - p00 at epoch 50 is best on every val metric, as R4's per-epoch curve predicted. It keeps SeaShips at e00's level (AP 0.679 vs 0.680) while SDS tiny-vessel recall goes from 0 to 0.84.
 - Scores: `runs/p00_yolo26s_p2_mix_v00/eval/mix_final_epoch49/metrics.json` (`watch_epochs.py --final --weights .../epoch49.pt`).
-- Still open: the held-out SeaShips (and SDS) test score for this model, which needs `evaluate.py` support for a combined-val threshold and the user's go-ahead.
+- Held-out test score: R9 (authorised by the user on 2026-12-09).
 
 ## R7 · Runtime (2026-12-09)
 `scripts/benchmark.py` → `reports/tables/runtime.md` (GPU) and `runtime_cpu.md`. RTX 3090, batch 1, SeaShips val frames (1920×1080) decoded in memory, 300 timed calls, Ultralytics predict end to end (letterbox, inference, NMS-free post-processing).
@@ -463,3 +463,50 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 (Counts with plain prediction at each run's own threshold, no GT; MODD2 annotations were not downloaded. In the rendered videos only confirmed tracks are drawn, so counts there are slightly lower.)
 - **No false alarms on sun glare and cranes**, and the SDS clip looks as on val (boats and jetskis boxed, swimmers and buoys not).
 - **p00's val gains do not carry over to eye-level footage:** on the dinghy clip v00 keeps the dinghy in 342 of 400 frames, p00 in 175 (scores 0.12–0.16 where v00 has 0.5–0.7). Distant boats on the hazy horizon are missed by every model. This matches MODS (R5/R6) and is reported as a limitation; the final model stays the val choice (D18). Whether the P2 head, the haze/contrast/blur augments or the longer schedule causes it is not separable here (D15 confound).
+
+## R9 · Held-out test: p00 epoch 50 on SeaShips test and SDS test (2026-12-09)
+**Authorised by the user on 2026-12-09** ("do both": write the code and score). Scored once with `scripts/score_test.py --final` at the combined-val threshold 0.271 (nothing selected on test; the script refuses to rescore). `reports/tables/test_final.md`, `runs/p00_yolo26s_p2_mix_v00/eval/test_final_epoch49/`.
+
+| model | test set | vessels | AP | AP50 | AP75 | P | R | F1 | FP | FN | AP medium / large | R by native size |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **p00 ep50** | SeaShips test (1,114 img) | 1,393 | **0.701** | 0.951 | 0.788 | 0.919 | 0.951 | 0.935 | 117 | 68 | 0.652 / 0.705 | medium 0.969, large 0.950 |
+| e00 (R2) | SeaShips test | 1,393 | 0.696 | 0.960 | 0.772 | 0.940 | 0.953 | 0.946 | 85 | 66 | 0.618 / 0.701 | medium 0.969, large 0.952 |
+| **p00 ep50** | SDS test (1,616 img, vessels) | 2,998 | 0.548 | 0.869 | 0.595 | 0.946 | 0.808 | 0.872 | 139 | 575 | tiny 0.26, small 0.35, medium 0.48, large 0.67 | at 1280 input: tiny 0.598, small 0.809, medium 0.953, large 1.000 |
+
+- **SeaShips:** the small-vessel model keeps the SeaShips-only baseline's level on new recordings (AP 0.701 vs 0.696, AP75 +0.016, AP50 −0.009); it trades a little precision (32 more FP) at its own threshold. SeaShips test has no tiny or small ships (F1), so it cannot show the small-target gain.
+- **SDS test is the unbiased small-target number** (SDS val chose the checkpoint and the threshold): recall 0.81, tiny vessels at the 1280 input 0.60. Lower than val (0.94 and 0.84). By camera view (gimbal pitch, F2) the gap is the view mix of the 9 test videos, not a general drop:
+
+| SDS view | val vessels / recall | test vessels / recall |
+|---|---|---|
+| horizontal (≤ 10°) | 457 / 0.91 | **914 / 0.64** |
+| low oblique (10–30°) | 1,364 / 0.95 | 733 / 0.83 |
+| high oblique (30–60°) | 1,317 / 0.93 | 451 / 0.97 |
+| steep (60–80°) | 65 / 0.97 | 57 / 0.65 |
+| nadir (≥ 80°, not trained on) | 0 / – | 491 / 0.82 |
+| unknown pitch | 0 / – | 352 / 0.99 |
+
+  The weakest case is near-horizontal views (distant vessels near the horizon, the brief's hard case), where val had too few vessels from too few videos to show it. Implication for the report: SDS val (9 videos) is too small to estimate the view mix; per-view reporting and more horizontal-view footage are next steps. e00 was not scored on SDS test (its SDS val recall was 0.21, R2).
+
+## R10 · TensorRT on the RTX 3090 (2026-12-09)
+`scripts/export_engines.py` (`src/mtd/infer/export.py`): batch-1, dynamic-shape engines up to 1280 (rectangular letterbox as in PyTorch) at FP32, FP16 and INT8 (calibrated on 25% of SeaShips + SDS val). TensorRT 10.16 (cu13) in a `uv --with` overlay; TensorRT 11 needs NVIDIA ModelOpt through Ultralytics, which would replace torch. Engines in `runs/p00_yolo26s_p2_mix_v00/export/` (46 / 23 / 14 MB).
+
+**Speed** (`scripts/benchmark.py`, `reports/tables/runtime_tensorrt.md`; same protocol as R7, SeaShips frames, batch 1, end to end):
+
+| p00 ep50 | 640 ms (FPS) | 1280 ms (FPS) | inference part at 1280 | speed-up at 1280 (end to end / inference) |
+|---|---|---|---|---|
+| PyTorch fp16 (R7) | 12.8 (78) | 15.3 (65) | 10.9 | 1.0× |
+| TensorRT fp32 | 6.6 (151) | 13.5 (74) | 9.1 | 1.1× / 1.2× |
+| **TensorRT fp16** | 4.7 (214) | **8.9 (112)** | 4.4 | **1.7× / 2.5×** |
+| TensorRT int8 | 4.3 (235) | 7.4 (135) | 3.0 | 2.1× / 3.6× |
+
+**Accuracy on val** at the same threshold (`scripts/engine_accuracy.py`, `reports/tables/tensorrt_accuracy.md`):
+
+| | SeaShips AP / AP50 / F1 | SDS AP / AP50 / R | SDS tiny / small R @1280 |
+|---|---|---|---|
+| PyTorch fp16 | 0.679 / 0.962 / 0.946 | 0.592 / 0.937 / 0.936 | 0.839 / 0.939 |
+| TensorRT fp16 | 0.679 / 0.962 / 0.946 | 0.594 / 0.938 / 0.936 | 0.837 / 0.940 |
+| TensorRT int8 | 0.657 / 0.953 / 0.941 | 0.584 / 0.936 / 0.941 | 0.859 / 0.939 |
+
+- **FP16 TensorRT is the deployment choice:** 1.7× end to end (112 FPS at 1280) with no accuracy change. INT8 adds 1.5 ms more and costs 0.02 SeaShips AP (box tightness); its calibration used val images, so its val score is slightly optimistic. INT8 would need calibration on train frames (or QAT) before use.
+- **The 3.2 ms CPU letterbox now dominates** at 1280 (36% of FP16's 8.9 ms): moving pre-processing to the GPU (or DeepStream / a CUDA resize) is the next speed-up. At 640, FP16 runs 214 FPS, but 640 loses small targets (R1).
+- Not measured: Jetson / edge hardware, multi-stream batching, DLA.

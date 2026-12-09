@@ -52,10 +52,11 @@ def bench_one(weights: Path, frames: list[np.ndarray], imgsz: int, precision: in
     cuda = device != "cpu"
     from ultralytics.utils.torch_utils import get_flops
 
-    params = sum(x.numel() for x in model.model.parameters())
-    gflops = get_flops(model.model, imgsz=imgsz)
+    engine = Path(weights).suffix != ".pt"             # exported (TensorRT): precision is baked in
+    params = None if engine else sum(x.numel() for x in model.model.parameters())
+    gflops = None if engine else get_flops(model.model, imgsz=imgsz)
     kw = {"imgsz": imgsz, "conf": 0.001, "max_det": 300, "verbose": False, "device": device,
-          "quantize": precision if cuda else 32}
+          **({} if engine else {"quantize": precision if cuda else 32})}
     model.predict(frames[0], **kw)                         # build the predictor
     if cuda:
         torch.cuda.reset_peak_memory_stats()
@@ -70,12 +71,17 @@ def bench_one(weights: Path, frames: list[np.ndarray], imgsz: int, precision: in
                 v.append(r.speed[k])
 
     times = time_fn(call, warmup, iters, sync=torch.cuda.synchronize if cuda else None)
-    row = {"imgsz": imgsz, "precision": f"fp{precision}" if cuda else "fp32", "device": device,
-           "params_M": params / 1e6, "gflops": gflops, **latency_stats(times),
+    prec = Path(weights).stem.rsplit("_", 1)[-1] if engine else f"fp{precision}" if cuda else "fp32"
+    row = {"imgsz": imgsz, "precision": ("TensorRT " if engine else "") + prec, "device": device,
+           "params_M": None if params is None else params / 1e6, "gflops": gflops, **latency_stats(times),
            **{f"{k}_ms": float(np.mean(v)) for k, v in split.items()}}
     if cuda:
         row["peak_mem_MB"] = torch.cuda.max_memory_allocated() / 2**20
     return row
+
+
+def fmt(x) -> str:
+    return "–" if x is None else f"{x:.1f}"
 
 
 def to_markdown(res: dict) -> str:
@@ -89,8 +95,8 @@ def to_markdown(res: dict) -> str:
               "FPS | pre / infer / post ms | peak GPU MB |"), "|---" * 13 + "|"]
     for r in res["rows"]:
         mem = f"{r['peak_mem_MB']:.0f}" if "peak_mem_MB" in r else "–"
-        L.append(f"| {r['model']} | {r['imgsz']} | {r['precision']} | {r['device']} | {r['params_M']:.1f} | "
-                 f"{r['gflops']:.1f} | {r['mean_ms']:.1f} | {r['p50_ms']:.1f} | {r['p90_ms']:.1f} | "
+        L.append(f"| {r['model']} | {r['imgsz']} | {r['precision']} | {r['device']} | {fmt(r['params_M'])} | "
+                 f"{fmt(r['gflops'])} | {r['mean_ms']:.1f} | {r['p50_ms']:.1f} | {r['p90_ms']:.1f} | "
                  f"{r['p99_ms']:.1f} | {r['fps']:.0f} | {r['preprocess_ms']:.1f} / {r['inference_ms']:.1f}"
                  f" / {r['postprocess_ms']:.1f} | {mem} |")
     return "\n".join(L) + "\n"

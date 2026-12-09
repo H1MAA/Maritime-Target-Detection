@@ -51,3 +51,20 @@ def test_split_all_allowed_on_an_unsplit_external_dataset():
 def test_external_dataset_does_not_unlock_test():
     with pytest.raises(PermissionError, match="--final"):
         check_split_access("test", final=False, external={"name": "mods"})
+
+
+def test_mix_val_threshold_comes_from_the_combined_val_final(tmp_path):
+    import json
+
+    from mtd.eval.protocol import load_mix_val_threshold
+
+    d = tmp_path / "mix_final_epoch49"
+    d.mkdir()
+    (d / "metrics.json").write_text(json.dumps(
+        {"threshold": 0.27051, "threshold_source": "max F1 on SeaShips val + SDS val (vessels)"}))
+    assert load_mix_val_threshold(d) == 0.27051
+    (d / "metrics.json").write_text(json.dumps({"threshold": 0.3, "threshold_source": "test"}))
+    with pytest.raises(ValueError):
+        load_mix_val_threshold(d)
+    with pytest.raises(FileNotFoundError):
+        load_mix_val_threshold(tmp_path / "missing")

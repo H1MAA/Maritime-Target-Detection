@@ -153,6 +153,25 @@ uv run python scripts/predict_video.py --weights runs/p00_yolo26s_p2_mix_v00/wei
     --fps 10 --track --out reports/videos/<name>.mp4 --stills 2
 ```
 
+### Held-out test and TensorRT
+
+```bash
+# once, at the end (user-authorised): SeaShips test + SDS test at the combined-val threshold
+uv run python scripts/score_test.py --config configs/experiments/p00_yolo26s_p2_mix_v00.yaml \
+    --weights runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt --final
+# TensorRT engines (overlay env; TensorRT 10.x), their speed and their accuracy on val
+TRT="env -u UV_NO_CACHE UV_LINK_MODE=symlink UV_CACHE_DIR=/workspace/.uvcache_trt uv run \
+  --extra-index-url https://pypi.nvidia.com --index-strategy unsafe-best-match \
+  --with tensorrt-cu13==10.16.1.11 --with onnx --with onnxslim"
+$TRT python scripts/export_engines.py --weights runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt \
+    --name p00_ep50 --precision fp32 fp16 int8 --data data/processed/mix/v00/dataset.yaml
+E=runs/p00_yolo26s_p2_mix_v00/export
+$TRT python scripts/benchmark.py --models p00_trt_fp16=$E/p00_ep50_fp16.engine --precision 16 \
+    --out reports/tables/runtime_tensorrt
+$TRT python scripts/engine_accuracy.py --config configs/experiments/p00_yolo26s_p2_mix_v00.yaml \
+    --reference runs/p00_yolo26s_p2_mix_v00/eval/mix_final_epoch49 --weights trt_fp16=$E/p00_ep50_fp16.engine
+```
+
 ## Data split
 
 The provided SeaShips ImageSets split is random over video frames: 77% of its test images have a

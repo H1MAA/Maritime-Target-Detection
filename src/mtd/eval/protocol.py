@@ -47,3 +47,15 @@ def load_val_threshold(run_dir: str | Path) -> float:
     if not path.exists():
         raise FileNotFoundError(f"no val threshold at {path}: run evaluate.py --split val first")
     return float(json.loads(path.read_text())["threshold"])
+
+
+def load_mix_val_threshold(final_dir: str | Path) -> float:
+    """Threshold of a mixed-data model (D13): the one its `mix_final_<ckpt>/metrics.json` selected on
+    SeaShips val + SDS val. Test scoring reuses it; nothing is selected on test."""
+    path = Path(final_dir) / "metrics.json"
+    if not path.exists():
+        raise FileNotFoundError(f"no combined-val final score at {path}: run watch_epochs.py --final first")
+    m = json.loads(path.read_text())
+    if "val" not in str(m.get("threshold_source", "")):
+        raise ValueError(f"{path}: threshold not selected on val ({m.get('threshold_source')!r})")
+    return float(m["threshold"])

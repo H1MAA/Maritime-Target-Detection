@@ -96,10 +96,21 @@ def ready_checkpoints(wdir: Path, done: set[int], training: bool,
     return sorted(out)
 
 
-def load_part(name: str, mods_every: int, limit: int | None) -> tuple[dict, Path]:
-    cfg_path, gt_file, classes = PARTS[name]
+def part_gt_file(name: str, split: str) -> str:
+    """GT file of a part for a split: SeaShips / SDS val or test; MODS is scored whole (val only)."""
+    if split not in ("val", "test"):
+        raise ValueError(f"split must be val or test, not {split!r}")
+    if name == "mods":
+        if split != "val":
+            raise ValueError("MODS has no test split: it is an external set, scored whole")
+        return PARTS[name][1]
+    return f"{split}.json"
+
+
+def load_part(name: str, mods_every: int, limit: int | None, split: str = "val") -> tuple[dict, Path]:
+    cfg_path, _, classes = PARTS[name]
     root = repo_path(load_config(repo_path(cfg_path))["out_dir"])
-    gt = json.loads((root / "annotations" / gt_file).read_text())
+    gt = json.loads((root / "annotations" / part_gt_file(name, split)).read_text())
     if classes:
         gt = filter_gt_classes(gt, classes)
     gt = to_agnostic(gt)

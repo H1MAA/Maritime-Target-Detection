@@ -58,3 +58,17 @@ def test_ready_checkpoints_skips_fresh_file_while_training(tmp_path):
     assert [e for e, _ in ready_checkpoints(tmp_path, done={0}, training=True)] == [1]
     assert [e for e, _ in ready_checkpoints(tmp_path, done={0}, training=False)] == [1, 2]
     assert ready_checkpoints(tmp_path / "missing", done=set(), training=True) == []
+
+
+def test_part_gt_file_by_split():
+    import pytest
+
+    from mtd.eval.multi import part_gt_file
+
+    assert part_gt_file("seaships", "val") == "val.json"
+    assert part_gt_file("sds", "test") == "test.json"
+    assert part_gt_file("mods", "val") == "all.json"     # MODS is scored whole, never split
+    with pytest.raises(ValueError):
+        part_gt_file("mods", "test")
+    with pytest.raises(ValueError):
+        part_gt_file("seaships", "train")
