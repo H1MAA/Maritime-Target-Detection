@@ -381,7 +381,7 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
 - Frames without a vessel are rarely flagged (MODS v00: 115 of 1,398; SDS: 13 of 344), so false alarms per frame are already low.
 
 **Class mismatch between the datasets** (`scripts/class_mismatch_check.py`; crops in `reports/figures/mods_errors/`):
-- **SDS jetski is the weak class:** v00 recall 0.57 (n = 480) vs boat 0.94 (n = 2,723); jetskis are 55% of v00's SDS misses. MODS has no jetski class (one would be a `ship`), SeaShips has none.
+- **SDS jetski is the weak class:** v00 recall 0.57 (n = 480) vs boat 0.94 (n = 2,723); jetskis are 55% of v00's SDS misses. MODS has no jetski class (not checked whether any jetskis appear in its frames), SeaShips has none. SDS buoys and swimmers are background in training (boxes dropped, images kept): 2,033 buoys in 1,584 v00 train frames, median 21 px, seen from a drone; MODS `other` boxes are median 11.5 px, 12% medium, seen at eye level.
 - **MODS `other` (17,238 boxes: buoys, mooring floats, marker posts) causes 16% of v00's MODS false alarms** (191 of 1,174 at IoU 0.5): large white mooring floats and buoys are boat-shaped. SDS buoys were background in training, but those are small buoys seen from above.
 - **MODS `person`** (437; kayakers, rowers, paddleboards whose craft is not boxed as a ship): 1–10 false alarms per run, negligible.
 - **SDS swimmers** cause 62 of v00's 199 SDS false alarms (31%), buoys 19.
