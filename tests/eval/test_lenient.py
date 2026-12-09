@@ -4,6 +4,7 @@ import pytest
 from mtd.eval.lenient import (
     ap_from_curve,
     fp_causes,
+    ignored_detections,
     image_confusion,
     match_image_rule,
     pair_similarity,
@@ -63,3 +64,15 @@ def test_fp_causes_split_localisation_other_class_and_background():
                     [498, 498, 522, 522],                # on the buoy -> other class
                     [800, 800, 840, 840]], float)        # nothing there -> background
     assert fp_causes(fps, vessels, others) == ["localisation", "other_class", "background"]
+
+
+def test_ignored_detections_match_an_ignore_box_under_the_same_rule():
+    # det 0 sits on the ignore box (a float / jetski), det 1 is far away, det 2 is a vessel TP
+    dets = np.array([[100, 100, 200, 120], [500, 500, 520, 520], [300, 300, 340, 320]], float)
+    ignore = np.array([[100, 60, 200, 120]], float)        # IoU 0.333 with det 0
+    tp = np.array([False, False, True])
+    assert ignored_detections(dets, tp, ignore, "iou", 0.5).tolist() == [False, False, False]
+    assert ignored_detections(dets, tp, ignore, "iou", 0.3).tolist() == [True, False, False]
+    # many detections may fall on one ignore region; a TP is never ignored
+    assert ignored_detections(dets[[0, 0, 2]], tp, ignore, "iou", 0.3).tolist() == [True, True, False]
+    assert ignored_detections(dets, tp, np.zeros((0, 4)), "hull", 0.5).tolist() == [False] * 3

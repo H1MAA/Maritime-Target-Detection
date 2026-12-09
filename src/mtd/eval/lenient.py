@@ -64,6 +64,17 @@ def match_image_rule(gt: np.ndarray, dets: np.ndarray, scores: np.ndarray, rule:
     return tp, gt_score
 
 
+def ignored_detections(dets: np.ndarray, tp: np.ndarray, ignore: np.ndarray, rule: str,
+                       thr: float) -> np.ndarray:
+    """Detections to leave out of scoring: not a TP and matching an ignore box (a class outside
+    the vessel definition, e.g. SDS jetski or MODS `other`) under the same rule and threshold.
+    Several detections may fall on one ignore box (as COCO crowd regions)."""
+    tp = np.asarray(tp, bool)
+    if len(ignore) == 0 or len(dets) == 0:
+        return np.zeros(len(dets), bool)
+    return ~tp & (pair_similarity(ignore, dets, rule).max(1) >= thr)
+
+
 def ap_from_curve(curve: PRCurve) -> float:
     """All-point interpolated AP (VOC 2010+ / COCO-style envelope) from a PR curve."""
     r = np.r_[0.0, curve.recall]

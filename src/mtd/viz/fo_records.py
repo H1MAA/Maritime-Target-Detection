@@ -10,6 +10,7 @@ import numpy as np
 
 from mtd.data.stats import size_bin
 from mtd.eval.appearance import best_match_scores
+from mtd.eval.lenient import match_image_rule
 from mtd.eval.multi import MODS_STEM
 
 
@@ -72,3 +73,15 @@ def image_records(gt: dict, image_dir: Path, part: str, runs: dict[str, tuple[li
                              if low_conf <= d["score"] < thr]
         out.append(rec)
     return out
+
+
+def rule_status(gt: list, dets: list, scores: list, rule: str, thr: float
+                ) -> tuple[list[str], list[str]]:
+    """'tp'/'fn' per GT box and 'tp'/'fp' per detection under a lenient matching rule
+    (`mtd.eval.lenient`). Boxes are FiftyOne-relative [x, y, w, h]: every rule is invariant to
+    scaling x and y separately, so no image size is needed. Pass only the detections at the
+    operating threshold: greedy matching by score then equals matching all of them."""
+    g = np.array([_xyxy(b) for b in gt], float).reshape(-1, 4)
+    d = np.array([_xyxy(b) for b in dets], float).reshape(-1, 4)
+    tp, gs = match_image_rule(g, d, np.asarray(scores, float), rule, thr)
+    return (["tp" if s > -np.inf else "fn" for s in gs], ["tp" if t else "fp" for t in tp])

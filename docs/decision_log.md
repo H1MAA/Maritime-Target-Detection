@@ -389,3 +389,33 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
 - **Box extent:** MODS hull only, masts excluded; SeaShips and SDS whole vessel (above).
 - **Vessel types:** SeaShips is six large commercial classes; SDS is small motorboats, RIBs and jetskis seen from a drone; MODS is mostly yachts, sailboats and small craft at eye level, crowded in marinas.
 - **Proposed fixes:** report MODS with the hull rule next to strict IoU 0.5; re-label MODS ship boxes to the whole vessel (or relabel a sample, to measure the convention effect exactly) as a production step; add COCO boat images to training (D15 option D) for the recall gap; hard-negative buoys and floats in training for the `other` false alarms.
+
+## R6 · SDS background check, ignore-region scoring and who the missed MODS ships are (2026-12-09)
+**SDS non-vessel classes re-checked.** `build_mix` (src/mtd/data/mix.py) writes `mix/sds_vessel/labels` with boat + jetski only (`filter_yolo_lines`, ids 1, 2 → class 0) and keeps every frame; v00 and p00 train on `mix/v00/dataset.yaml` with `single_cls: true`. Checked on the files: 0 non-vessel lines in the 3,600 v00 SDS train label files, the label count per frame equals its boat + jetski count, 7,435 vessels (= summary.json), 1,584 frames hold buoys and 680 frames have no vessel at all; the Ultralytics label cache holds class 0 only for SDS frames. So SDS swimmers, buoys and life-saving appliances are unlabelled background in training and val. e00 never saw SDS.
+
+**Ignore-region scoring** (`matching_check.py --ignore-variants`, `reports/tables/matching_check_ignore.md`; `ignored_detections` in src/mtd/eval/lenient.py): boxes of a class outside the vessel definition become ignore regions; a detection that is not a TP and matches one under the same rule counts neither as TP nor FP. Each run at its own val threshold.
+
+| | rule | v00 AP | v00 P | v00 R | v00 FP | p00 AP | p00 R |
+|---|---|---|---|---|---|---|---|
+| MODS, as scored | IoU 0.5 / hull | 0.140 / 0.241 | 0.657 / 0.846 | 0.085 / 0.109 | 1,174 / 529 | 0.088 / 0.175 | 0.063 / 0.093 |
+| MODS, `other` ignored | IoU 0.5 / hull | 0.147 / 0.256 | 0.692 / 0.891 | 0.085 / 0.109 | 1,004 / 355 | 0.090 / 0.179 | 0.063 / 0.093 |
+| SDS, boat + jetski | IoU 0.5 / hull | 0.932 / 0.951 | 0.934 / 0.946 | 0.883 / 0.895 | 199 / 162 | 0.923 / 0.945 | 0.895 / 0.909 |
+| SDS, boat only (jetski ignored) | IoU 0.5 / hull | 0.959 / 0.977 | 0.928 / 0.941 | 0.938 / 0.949 | 199 / 162 | 0.952 / 0.974 | 0.942 / 0.957 |
+
+- Ignoring MODS buoys/floats lifts v00 precision to 0.89 (hull) and leaves recall unchanged; dropping jetskis from SDS lifts recall 0.88 → 0.94. Both are reported as sensitivity rows, not headlines: jetskis are vessels in the brief, and buoys are correctly not vessels.
+
+**Who are the missed MODS ships?** (`scripts/fn_breakdown.py`, `reports/tables/mods_fn_breakdown.md`; missed = not found under the hull rule NOR IoU 0.3, so not a box-convention miss.) v00 misses 23,715 of 26,657 ships this way, 17,034 of them never proposed at any score; p00 misses 24,139 (20,236 never proposed).
+
+| group | ships | v00 recall | p00 recall | COCO boat recall (every 4th frame) |
+|---|---|---|---|---|
+| large (> 96 px) | 2,663 | 0.349 | 0.272 | 0.550 |
+| medium (32–96) | 11,381 | 0.162 | 0.146 | 0.388 |
+| small (16–32) | 8,941 | 0.017 | 0.014 | 0.198 |
+| tiny (< 16) | 3,672 | 0.004 | 0.002 | 0.099 |
+| isolated (no ship within half a box width) | 15,171 | 0.128 | 0.114 | 0.330 |
+| crowded | 11,486 | 0.088 | 0.069 | 0.264 |
+
+- Misses are not explained by occlusion (216 ships have another ship over ≥ 30% of them), cut-off boxes (575 touch the frame edge), or mast-height boxes (66 misses have a same-width detection > 4× taller at the threshold). Even large, isolated ships are found only a third of the time.
+- Crop sheets (`reports/figures/mods_errors/v00_{missed,found}_isolated_medium_large.jpg`, 24 random medium/large isolated ships each): found ships are boats on open water seen against water or sky; missed ones are moored against quays, buildings and harbour clutter, behind posts, or sailboats low on the far shoreline, and MODS `ship` also boxes kayaks and rowing boats. They are ships, but in scenes our training data does not show (SeaShips: large commercial ships in shipping lanes; SDS: small craft from a drone on open water). The COCO model finds 2–10× more of every group, so the gap is the narrow training distribution, not the size of the boats.
+
+**FiftyOne** (`scripts/fiftyone_app.py lenient`): eval_<run>_iou03 and a `hull_<run>` attribute on every GT box and detection; saved views `mods_<run>_fn_iou50` and `mods_<run>_fn_hull_iou03` per run.

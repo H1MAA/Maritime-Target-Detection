@@ -53,3 +53,16 @@ def test_discover_finals_and_field_names(tmp_path):
     found = discover_finals(tmp_path, exclude=("smoke",))
     assert [f for f, _ in found] == ["e00", "v00_epoch14", "v00_epoch99"]
     assert run_field("p00_yolo26s_p2_mix_v00", "mix_final_best", unique=True) == "p00"
+
+
+def test_rule_status_marks_gt_and_detections_under_the_hull_rule():
+    from mtd.viz.fo_records import rule_status
+
+    # FiftyOne-relative [x, y, w, h]; the hull box and a same-width box 3x taller (IoU 0.33)
+    hull, tall, far = [0.1, 0.5, 0.1, 0.02], [0.1, 0.46, 0.1, 0.06], [0.7, 0.1, 0.05, 0.05]
+    gt_s, det_s = rule_status([hull, far], [tall], [0.9], "hull", 0.5)
+    assert gt_s == ["tp", "fn"] and det_s == ["tp"]
+    gt_s, det_s = rule_status([hull], [tall], [0.9], "iou", 0.5)
+    assert gt_s == ["fn"] and det_s == ["fp"]
+    assert rule_status([], [tall], [0.9], "hull", 0.5) == ([], ["fp"])
+    assert rule_status([hull], [], [], "hull", 0.5) == (["fn"], [])
