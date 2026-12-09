@@ -1,0 +1,14 @@
+{
+ "weights": "runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt",
+ "threshold": 0.27051,
+ "frames": 120,
+ "fps": 4.0,
+ "first": "data/processed/seadronessee/images/7386.jpg",
+ "last": "data/processed/seadronessee/images/7505.jpg",
+ "mean_latency_ms": 16.22274086694233,
+ "detections_per_frame": 3.341666666666667,
+ "frames_with_detection": 120,
+ "tracks": 0,
+ "median_track_frames": null,
+ "tracks_ge_10_frames": 0
+}

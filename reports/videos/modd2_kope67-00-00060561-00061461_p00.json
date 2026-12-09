@@ -1,0 +1,14 @@
+{
+ "weights": "runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt",
+ "threshold": 0.27051,
+ "frames": 400,
+ "fps": 10.0,
+ "first": "data/extracted/MODD2_video_data_rectified/video_data/kope67-00-00060561-00061461/framesRectified/00060562L.jpg",
+ "last": "data/extracted/MODD2_video_data_rectified/video_data/kope67-00-00060561-00061461/framesRectified/00060961L.jpg",
+ "mean_latency_ms": 14.905805871239863,
+ "detections_per_frame": 0.0,
+ "frames_with_detection": 0,
+ "tracks": 0,
+ "median_track_frames": null,
+ "tracks_ge_10_frames": 0
+}

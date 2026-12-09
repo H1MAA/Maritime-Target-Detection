@@ -1,0 +1,49 @@
+{
+ "env": {
+  "device_name": "CPU",
+  "torch": "2.15.0+cu132",
+  "ultralytics": "8.4.227",
+  "cpu": "AMD EPYC 7B12 64-Core Processor",
+  "git": "02d3fb933282995463a5c97029cc741ad4234e61"
+ },
+ "source": "seaships",
+ "n_frames": 10,
+ "warmup": 3,
+ "iters": 20,
+ "rows": [
+  {
+   "model": "p00",
+   "imgsz": 640,
+   "precision": "fp32",
+   "device": "cpu",
+   "params_M": 9.714664,
+   "gflops": 27.1630848,
+   "n": 20,
+   "mean_ms": 65.73963465634733,
+   "p50_ms": 65.34200045280159,
+   "p90_ms": 67.64445055741817,
+   "p99_ms": 70.06083359010518,
+   "fps": 15.211523538691393,
+   "preprocess_ms": 1.4845917816273868,
+   "inference_ms": 62.759064917918295,
+   "postprocess_ms": 0.660962623078376
+  },
+  {
+   "model": "p00",
+   "imgsz": 1280,
+   "precision": "fp32",
+   "device": "cpu",
+   "params_M": 9.714664,
+   "gflops": 111.6014592,
+   "n": 20,
+   "mean_ms": 198.43553676037118,
+   "p50_ms": 197.44422298390418,
+   "p90_ms": 203.89833350200206,
+   "p99_ms": 204.75635251030326,
+   "fps": 5.039419936196158,
+   "preprocess_ms": 4.436896648257971,
+   "inference_ms": 172.1223648171872,
+   "postprocess_ms": 0.7833271403796971
+  }
+ ]
+}

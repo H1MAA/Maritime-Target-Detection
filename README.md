@@ -141,6 +141,18 @@ Useful in the App: the saved views `<run>_eval_patches` (filter `type` fp/fn) an
 threshold selected on val (`threshold_rule: max_f1` or `min_precision`). The held-out test split is
 scored once at the end, with the val threshold: `evaluate.py --split test --final`.
 
+### Runtime report and demo videos
+
+```bash
+# latency / FPS on this machine (idle GPU): reports/tables/runtime.md (+ --device cpu --out reports/tables/runtime_cpu)
+uv run python scripts/benchmark.py
+# demo video with ByteTrack ids at the val-selected threshold; MODD2 frames: data/extracted/MODD2_video_data_rectified/
+uv run python scripts/predict_video.py --weights runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt \
+    --metrics runs/p00_yolo26s_p2_mix_v00/eval/mix_final_epoch49/metrics.json \
+    --frames-dir data/extracted/MODD2_video_data_rectified/video_data/<sequence>/framesRectified --glob '*L.jpg' \
+    --fps 10 --track --out reports/videos/<name>.mp4 --stills 2
+```
+
 ## Data split
 
 The provided SeaShips ImageSets split is random over video frames: 77% of its test images have a

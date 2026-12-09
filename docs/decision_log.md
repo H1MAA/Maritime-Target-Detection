@@ -419,3 +419,47 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
 - Crop sheets (`reports/figures/mods_errors/v00_{missed,found}_isolated_medium_large.jpg`, 24 random medium/large isolated ships each): found ships are boats on open water seen against water or sky; missed ones are moored against quays, buildings and harbour clutter, behind posts, or sailboats low on the far shoreline, and MODS `ship` also boxes kayaks and rowing boats. They are ships, but in scenes our training data does not show (SeaShips: large commercial ships in shipping lanes; SDS: small craft from a drone on open water). The COCO model finds 2–10× more of every group, so the gap is the narrow training distribution, not the size of the boats.
 
 **FiftyOne** (`scripts/fiftyone_app.py lenient`): eval_<run>_iou03 and a `hull_<run>` attribute on every GT box and detection; saved views `mods_<run>_fn_iou50` and `mods_<run>_fn_hull_iou03` per run.
+
+## D18 · Final model: p00 at epoch 50 (`epoch49.pt`), threshold 0.271 (2026-12-09)
+Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown for information and were not used.
+
+| run | thr | val AP / AP50 / F1 | SeaShips val AP / AP50 | SDS val AP / R | SDS tiny / small R @1280 | MODS AP50 / R (not used) |
+|---|---|---|---|---|---|---|
+| e00 (SeaShips only) | 0.064 | 0.279 / 0.483 / 0.570 | 0.680 / 0.959 | 0.070 / 0.209 | 0.000 / 0.138 | 0.109 / 0.098 |
+| v00 epoch 15 | 0.387 | 0.594 / 0.932 / 0.913 | 0.624 / 0.943 | 0.582 / 0.883 | 0.631 / 0.887 | 0.143 / 0.085 |
+| **p00 epoch 50** | **0.271** | **0.621 / 0.945 / 0.942** | **0.679 / 0.962** | **0.592 / 0.936** | **0.839 / 0.939** | 0.159 / 0.105 |
+| p00 epoch 100 | 0.190 | 0.601 / 0.925 / 0.919 | 0.668 / 0.937 | 0.565 / 0.895 | 0.664 / 0.894 | 0.094 / 0.063 |
+
+- p00 at epoch 50 is best on every val metric, as R4's per-epoch curve predicted. It keeps SeaShips at e00's level (AP 0.679 vs 0.680) while SDS tiny-vessel recall goes from 0 to 0.84.
+- Scores: `runs/p00_yolo26s_p2_mix_v00/eval/mix_final_epoch49/metrics.json` (`watch_epochs.py --final --weights .../epoch49.pt`).
+- Still open: the held-out SeaShips (and SDS) test score for this model, which needs `evaluate.py` support for a combined-val threshold and the user's go-ahead.
+
+## R7 · Runtime (2026-12-09)
+`scripts/benchmark.py` → `reports/tables/runtime.md` (GPU) and `runtime_cpu.md`. RTX 3090, batch 1, SeaShips val frames (1920×1080) decoded in memory, 300 timed calls, Ultralytics predict end to end (letterbox, inference, NMS-free post-processing).
+
+| model | input | GPU fp16 ms (FPS) | GPU fp32 ms | inference part (fp16) | GFLOPs (square input) | CPU fp32 ms (FPS) |
+|---|---|---|---|---|---|---|
+| e00 / v00 | 640 | 10.5–10.7 (93–95) | 9.9–10.1 | 8.1–8.3 | 22.7 | – |
+| e00 / v00 | 1280 | 13.0–13.3 (75–77) | 12.3–12.5 | 8.6–8.9 | 93.9 | – |
+| **p00 (final)** | 640 | 12.8 (78) | 12.1 | 10.3 | 27.2 | 65.7 (15) |
+| **p00 (final)** | 1280 | **15.3 (65)** | 15.3 | 10.9 | 111.6 | 198.4 (5) |
+
+- On the 3090 at batch 1 the detectors are overhead-bound, not compute-bound: 4× the FLOPs (640 → 1280) adds only 2.5 ms, and fp16 is no faster than fp32. The P2 head costs about 2 ms. The final model runs at 65 FPS end to end, well above a 25–30 FPS camera.
+- On CPU the cost follows the FLOPs (66 → 198 ms), which is what an edge device would see: an edge deployment needs an exported engine (TensorRT / ONNX Runtime, fp16 or int8) and likely 640–960 input or tiling only of the horizon band. Not measured: TensorRT, Jetson-class hardware, int8.
+- The per-frame latency in the demo videos (banner) includes tracking and drawing and is not the benchmark number.
+
+## R8 · Demo videos on MODD2 and SDS val, and a qualitative check of the final model (2026-12-09)
+`scripts/predict_video.py` (ByteTrack with thresholds at the operating point, `src/mtd/viz/video.py`) → `reports/videos/*.mp4` (H.264; kept out of git, synced with `runs/`) with a `.json` summary each, and stills in `reports/samples/`. MODD2 (rectified left frames, 10 fps, USV in the Koper bay; never trained on, not used for any choice) was downloaded for this: `data/extracted/MODD2_video_data_rectified/` (the MODD2 zip only; `WITH_MODD2=1 download_data.sh` would also fetch the other datasets). SDS clip: val video NorthSea_Fri_DJI_0116 (frames every 15th, shown at 4 fps).
+
+| clip | scene | frames | p00 ep50: frames with a detection | v00 ep15 | e00 |
+|---|---|---|---|---|---|
+| MODD2 kope67-…62671 | haze; rubber dinghy close, moored sailboat, ship on the horizon | 400 | 175 | **342** | 26 |
+| MODD2 kope75-…13780 | motorboat crossing open water, port on the far shore | 415 | 360 | 389 | 360 |
+| MODD2 kope71-…11800 | low sun glare, port cranes, no boat | 200 | 0 (no false alarm) | 2 | 2 |
+| MODD2 kope67-…60561 | distant boats on a hazy horizon | 400 | 0 | 0 | 2 |
+| MODD2 kope81-…21520 | cruise ship alongside, marina | 300 | 50 | 101 | 220 |
+| SDS val NorthSea 0116 | drone, low oblique: boats, jetski, swimmers, buoys | 120 | 120 | – | – |
+
+(Counts with plain prediction at each run's own threshold, no GT; MODD2 annotations were not downloaded. In the rendered videos only confirmed tracks are drawn, so counts there are slightly lower.)
+- **No false alarms on sun glare and cranes**, and the SDS clip looks as on val (boats and jetskis boxed, swimmers and buoys not).
+- **p00's val gains do not carry over to eye-level footage:** on the dinghy clip v00 keeps the dinghy in 342 of 400 frames, p00 in 175 (scores 0.12–0.16 where v00 has 0.5–0.7). Distant boats on the hazy horizon are missed by every model. This matches MODS (R5/R6) and is reported as a limitation; the final model stays the val choice (D18). Whether the P2 head, the haze/contrast/blur augments or the longer schedule causes it is not separable here (D15 confound).
