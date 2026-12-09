@@ -344,3 +344,48 @@ R3 shows the MODS misses are context and appearance (moored or harbour boats aga
 - **Caveats:**
   - p00 vs v00 still mixes the P2 head and the augments (D15).
   - v00 has no long-schedule curve, so whether P2 overfits more than the baseline is untested.
+
+## R5 · Why MODS fails: diagnosis, matching rules, error balance and class mismatch (2026-12-09)
+**Diagnosis (data and recipe, not capacity; no conversion bug).** Checked: MODS boxes are `[x, y, w, h]` (area = w·h for all 63,985 raw obstacles), processed images are byte-identical to the rectified left frames, overlays align on every site, the 421 non-exhaustive frames and `negative` boxes are out, native size = input size (scale 1.0016), prediction ids map correctly.
+- **COCO-pretrained YOLO26s, `boat` class only, no fine-tuning**, at its own SeaShips + SDS val threshold (0.400), every 4th MODS frame: AP50 0.275, recall 0.239, tiny / small recall 0.070 / 0.142. v00 on the same frames: 0.141, 0.085, 0.003 / 0.012. The same network sees MODS boats before our training; fine-tuning on SeaShips + SDS (about 190 distinct scenes, 56–87% near-duplicate frames) narrows "vessel" to those scenes. On SeaShips val the COCO model is far worse (AP50 0.52), which is why it was fine-tuned.
+- MODS AP50 falls from the first epochs (v00 best at epoch 1, 0.207; p00 5-epoch means 0.177 → 0.097) while SeaShips AP rises. The p00 "peak at epochs 46–50" (R4) is inside the ±0.03 epoch-to-epoch noise and is not a MODS optimum; epoch 50 stays the val-based choice.
+- MODS scenes: 54% of ships from one marina (kope103); 43% crowded (another ship within half a box width) vs 11% in SDS train; size is matched (median 34 vs 36 px at the 1280 input); P2 adds nothing on MODS.
+- Image quality is secondary: v00 SDS val tiny recall 0.62 sharp, 0.54 hazed (t = 0.7), 0.34 heavily softened.
+
+**Matching rules** (`scripts/matching_check.py`, `src/mtd/eval/lenient.py`, `reports/tables/matching_check.md`). Each run at its own val threshold, all 7,754 MODS frames. `hull` = at least 50% of the hull box inside a detection of matching width (x-IoU ≥ 0.5) and at most 4× taller.
+
+| run | rule | MODS AP | P | R | FP | small / medium recall |
+|---|---|---|---|---|---|---|
+| v00 | IoU 0.5 | 0.140 | 0.657 | 0.085 | 1,174 | 0.012 / 0.118 |
+| v00 | IoU 0.3 | 0.226 | 0.830 | 0.107 | 584 | 0.016 / 0.154 |
+| v00 | hull | 0.241 | 0.846 | 0.109 | 529 | 0.016 / 0.160 |
+| v00 | IoU 0.1 | 0.281 | 0.886 | 0.114 | 392 | 0.019 / 0.167 |
+| p00 (ep. 100) | IoU 0.5 / hull | 0.088 / 0.175 | 0.574 / 0.846 | 0.063 / 0.093 | 1,254 / 454 | 0.009 / 0.013 |
+| e00 | IoU 0.5 / hull | 0.106 / 0.153 | 0.530 / 0.657 | 0.098 / 0.121 | 2,312 / 1,688 | 0.003 / 0.004 |
+| COCO boat (every 4th) | IoU 0.5 / hull | 0.275 / 0.388 | 0.374 / 0.463 | 0.239 / 0.295 | – | 0.142 / 0.196 |
+
+- **The box convention explains the precision problem, not the recall problem.** Under the hull rule v00's MODS AP rises 0.140 → 0.241 and precision 0.66 → 0.85; recall only 0.085 → 0.109. Three quarters of v00's IoU-0.5 false positives are the right boat with a taller box (795 of 1,174) and the hull rule turns 645 of them into true positives. On SDS (same box convention as training) the rules change AP by only 0.02.
+- IoU 0.1 is not used as a headline: it starts matching group boxes in crowded marinas (COCO-boat recall 0.31 at IoU 0.2 → 0.48 at IoU 0.1). The hull rule is the reported lenient number.
+
+**Error balance at the operating point** (hull rule unless noted):
+
+| | FP : FN (boxes) | FN never proposed | FN proposed below thr | FP per image | images TP / FN / FP / TN |
+|---|---|---|---|---|---|
+| MODS v00 | 529 : 23,759 | 17,244 (73%) | 6,515 | 0.07 | 2,708 / 3,648 / 115 / 1,283 |
+| MODS p00 | 454 : 24,167 | 20,331 (84%) | 3,836 | 0.06 | 2,323 / 4,033 / 73 / 1,325 |
+| SDS v00 | 162 : 337 | 75 (22%) | 262 | 0.09 | 1,266 / 98 / 13 / 331 |
+| SDS p00 | 171 : 293 | 109 (37%) | 184 | 0.10 | 1,282 / 82 / 8 / 336 |
+
+(Image level: positive = the frame holds a vessel, flagged = any detection at the threshold. Box-level TN does not exist for a detector.)
+- **The models lean heavily towards misses.** On MODS there are 45–53 misses per false alarm, and most misses are never proposed at any score (R3), so no threshold fixes them. On SDS they lean the same way but mildly (about 2 misses per false alarm), and most misses are proposed below the threshold, so a lower operating point would buy recall there.
+- Frames without a vessel are rarely flagged (MODS v00: 115 of 1,398; SDS: 13 of 344), so false alarms per frame are already low.
+
+**Class mismatch between the datasets** (`scripts/class_mismatch_check.py`; crops in `reports/figures/mods_errors/`):
+- **SDS jetski is the weak class:** v00 recall 0.57 (n = 480) vs boat 0.94 (n = 2,723); jetskis are 55% of v00's SDS misses. MODS has no jetski class (one would be a `ship`), SeaShips has none.
+- **MODS `other` (17,238 boxes: buoys, mooring floats, marker posts) causes 16% of v00's MODS false alarms** (191 of 1,174 at IoU 0.5): large white mooring floats and buoys are boat-shaped. SDS buoys were background in training, but those are small buoys seen from above.
+- **MODS `person`** (437; kayakers, rowers, paddleboards whose craft is not boxed as a ship): 1–10 false alarms per run, negligible.
+- **SDS swimmers** cause 62 of v00's 199 SDS false alarms (31%), buoys 19.
+- **Background false alarms on MODS** (187 for v00) are mostly real but unlabelled objects or structures: masts and sails of moored yachts, boats moored behind the annotated water edge, lamp posts and cranes against an over-exposed sky, the USV's own deck and crew, sun glitter.
+- **Box extent:** MODS hull only, masts excluded; SeaShips and SDS whole vessel (above).
+- **Vessel types:** SeaShips is six large commercial classes; SDS is small motorboats, RIBs and jetskis seen from a drone; MODS is mostly yachts, sailboats and small craft at eye level, crowded in marinas.
+- **Proposed fixes:** report MODS with the hull rule next to strict IoU 0.5; re-label MODS ship boxes to the whole vessel (or relabel a sample, to measure the convention effect exactly) as a production step; add COCO boat images to training (D15 option D) for the recall gap; hard-negative buoys and floats in training for the `other` false alarms.
