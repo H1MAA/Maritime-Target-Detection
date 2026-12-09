@@ -449,7 +449,7 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 - The per-frame latency in the demo videos (banner) includes tracking and drawing and is not the benchmark number.
 
 ## R8 · Demo videos on MODD2 and SDS val, and a qualitative check of the final model (2026-12-09)
-`scripts/predict_video.py` (ByteTrack with thresholds at the operating point, `src/mtd/viz/video.py`) → `reports/videos/*.mp4` (H.264; kept out of git, synced with `runs/`) with a `.json` summary each, and stills in `reports/samples/`. MODD2 (rectified left frames, 10 fps, USV in the Koper bay; never trained on, not used for any choice) was downloaded for this: `data/extracted/MODD2_video_data_rectified/` (the MODD2 zip only; `WITH_MODD2=1 download_data.sh` would also fetch the other datasets). SDS clip: val video NorthSea_Fri_DJI_0116 (frames every 15th, shown at 4 fps).
+`scripts/predict_video.py` (ByteTrack with thresholds at the operating point, `src/mtd/viz/video.py`) → `reports/videos/*.mp4` (H.264, 63 MB in total, in git) with a `.json` summary each, and stills in `reports/samples/`. MODD2 (rectified left frames, 10 fps, USV in the Koper bay; never trained on, not used for any choice) was downloaded for this: `data/extracted/MODD2_video_data_rectified/` (the MODD2 zip only; `WITH_MODD2=1 download_data.sh` would also fetch the other datasets). SDS clip: val video NorthSea_Fri_DJI_0116 (frames every 15th, shown at 4 fps).
 
 | clip | scene | frames | p00 ep50: frames with a detection | v00 ep15 | e00 |
 |---|---|---|---|---|---|

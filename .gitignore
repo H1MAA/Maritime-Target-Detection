@@ -29,5 +29,3 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Rendered demo videos (large; synced to Drive with runs/)
-reports/videos/*.mp4
