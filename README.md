@@ -86,8 +86,10 @@ uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/seadronessee.yaml --gt-classes boat,jetski --tile 1280
 #   a whole external dataset with no split of its own (refused for datasets with a held-out test)
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/mods.yaml --split all
-# optional DETR comparison (Apache-2.0 RF-DETR) -- prepared, not run
+# DETR comparison (Apache-2.0 RF-DETR): d01 on the v00 mix (run, R14); d00 (SeaShips only) prepared, not run
 uv sync --extra detr
+bash scripts/run_d01.sh          # train within a time budget, score the last EMA model on val + MODS, then test once
+uv run --extra detr python scripts/benchmark_rfdetr.py     # RF-DETR runtime -> reports/tables/runtime_rfdetr.md
 uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
 ```
 
@@ -184,7 +186,21 @@ Method and checks: `reports/tables/split_seaships.md`.
 
 ## Results
 
-**Final model:** YOLO26s with a P2 (stride-4) head, class-agnostic `vessel`, 1280 input, trained on
+**Headline: two models, a speed/accuracy trade-off.** Both are trained on the same data (SeaShips train +
+SDS vessels from horizontal and oblique drone views), chosen and thresholded on val only, and scored once
+on test.
+
+| | val AP / F1 | SeaShips test AP / F1 | SDS test AP / recall | SDS test tiny recall (1280 input) | RTX 3090, 1280 input |
+|---|---|---|---|---|---|
+| **most accurate: RF-DETR-S (d01, R14)** | **0.690 / 0.960** | **0.765 / 0.952** | **0.616 / 0.893** | **0.812** | 28 FPS (fp16 CUDA graph; 12 FPS as scored) |
+| **real-time: YOLO26s-P2 (p00, D18)** | 0.621 / 0.942 | 0.701 / 0.935 | 0.548 / 0.808 | 0.598 | **112 FPS** (TensorRT FP16) |
+
+RF-DETR-S is better on every split (val, both tests, MODS), but slower: at its fastest (35 ms) it
+takes 2.3× the YOLO model's PyTorch time and 4× its TensorRT time. RF-DETR's TensorRT speed was not measured. Unless stated otherwise, the sections below (errors,
+operating points, robustness, videos) cover the YOLO model, which is called "the final model" there; RF-DETR
+was trained last and has only the scores in R14 and its runtime.
+
+**Final model (real-time):** YOLO26s with a P2 (stride-4) head, class-agnostic `vessel`, 1280 input, trained on
 SeaShips train + SeaDronesSee (SDS) vessels from horizontal and oblique drone views, with haze,
 contrast and blur augmentation; checkpoint of epoch 50 (`runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`),
 confidence threshold 0.271. Checkpoint (highest val F1 among the saved every-5th-epoch checkpoints; epoch
@@ -200,6 +216,8 @@ detector sees them, so native-pixel bins (D3) would put almost no SDS vessel in 
 | **final (p00, epoch 50)** | SeaShips test, 1,114 images, 1,393 ships | **0.701** | 0.951 | 0.919 | 0.951 | 0.935 | 117 / 68 |
 | SeaShips-only baseline (e00) | SeaShips test | 0.696 | 0.960 | 0.940 | 0.953 | 0.946 | 85 / 66 |
 | **final (p00, epoch 50)** | SDS test (vessels), 1,616 images, 2,998 vessels | **0.548** | 0.869 | 0.946 | 0.808 | 0.872 | 139 / 575 |
+| RF-DETR-S (d01, R14; `test_final_d01.md`) | SeaShips test | 0.765 | 0.978 | 0.934 | 0.971 | 0.952 | 96 / 40 |
+| RF-DETR-S (d01, R14) | SDS test | 0.616 | 0.929 | 0.959 | 0.893 | 0.925 | 115 / 322 |
 
 By target size (√area; native pixels, and at the 1280 network input for SDS's 4K frames):
 
@@ -208,6 +226,7 @@ By target size (√area; native pixels, and at the 1280 network input for SDS's 
 | SeaShips (no tiny or small ships) | – / – / 0.652 / 0.705 | – / – / 0.969 / 0.950 |
 | SDS, native size bins | – (n = 2) / 0.352 / 0.479 / 0.665 | – (n = 2) / 0.439 / 0.804 / 0.955 |
 | SDS, size at the 1280 input | | **0.598** / 0.809 / 0.953 / 1.000 (n = 1,018 / 544 / 1,331 / 105) |
+| SDS, size at the 1280 input, RF-DETR-S (d01) | | **0.812** / 0.833 / 0.970 / 1.000 |
 
 - Small-vessel training did not cost SeaShips accuracy (AP 0.701 vs 0.696). The two models use
   different val thresholds (0.271 vs 0.335), so only AP is like for like; F1 −0.011 and 32 more false
@@ -234,6 +253,7 @@ By target size (√area; native pixels, and at the 1280 network input for SDS's 
 | p00 epoch 100 | same, end of schedule (overfits the SDS videos, R4) | 0.190 | 0.601 / 0.919 | 0.668 | 0.895 | 0.664 / 0.894 |
 | *v00, mean of epochs 11–15* | equal-epoch check (per-epoch watcher, R12) | – | 0.583 / 0.923 | 0.611 | 0.911 | 0.752 / 0.911 |
 | *p00, mean of epochs 11–15* | equal-epoch check | – | 0.577 / 0.917 | 0.589 | 0.901 | 0.710 / 0.894 |
+| **d01 RF-DETR-S, last epoch (20)** | other detector family (DINOv2 backbone), same v00 mix, 20 epochs (D19, R14) | 0.353 | **0.690 / 0.960** | **0.762** | **0.951** | **0.893 / 0.939** |
 
 - **The measurable improvement is the data.** Adding SDS vessels (e00 → v00) takes tiny-vessel recall
   from 0 to about 0.75 with SeaShips held. At equal epochs the P2 head plus haze/contrast/blur
@@ -241,6 +261,11 @@ By target size (√area; native pixels, and at the 1280 network input for SDS's 
   tiny recall), so p00's lead at epoch 50 comes from training longer (v00 was a 15-epoch probe). P2 and
   the augmentations are kept as design choices that cost about 2 ms, not as proven gains; their effects
   are also confounded with each other (D15).
+- **The detector family is the other measurable gain.** RF-DETR-S on the same data beats every YOLO run
+  on val, and was already ahead after its first epoch (RF-DETR's own val mAP 0.676, flat at 0.67–0.69 for
+  the remaining 19 epochs, R14), so the 20-epoch budget did not hold it back. It has 3.5× the parameters
+  of p00 (33.9 M vs 9.7 M) and a COCO-pretrained DINOv2 backbone, so this compares two setups as run, not
+  the architectures at equal cost.
 
 ### Errors (`reports/tables/errors_test.md`, crop sheets in `reports/figures/errors/`, R11)
 
@@ -303,6 +328,9 @@ with a matching rule that accepts the taller whole-vessel box, the final model's
 to 0.83 but recall only from 0.105 to 0.128 (`reports/tables/matching_check_final.md`). Against v00, the final model has higher MODS recall overall (0.105 vs 0.085; small ships 0.038 vs
 0.012) but lower on large ships (0.231 vs 0.294), and on MODD2 video it keeps a close dinghy in fewer
 frames (R8, R12).
+RF-DETR-S (d01, same evaluator, never tuned on MODS) roughly doubles these: AP50 0.296, recall 0.226
+(large ships 0.52 vs 0.23), precision 0.61; small MODS ships stay at about 4% recall, so the
+data-coverage conclusion stands (R14).
 
 ### Runtime (RTX 3090, batch 1, 1920×1080 frames, end to end; `reports/tables/runtime*.md`, R7, R10)
 
@@ -312,6 +340,16 @@ frames (R8, R12).
 | **TensorRT FP16** | **8.9** | **112** | unchanged |
 | TensorRT INT8 | 7.4 | 135 | SeaShips AP −0.02 |
 | PyTorch FP32 on CPU (AMD EPYC 7B12) | 198 | 5 | – |
+
+| RF-DETR-S (d01), 1280 input (`reports/tables/runtime_rfdetr.md`, R14) | mean ms / frame | median | FPS | boxes vs the scored model |
+|---|---|---|---|---|
+| PyTorch FP32, as scored | 81.3 | 81.2 | 12 | reference |
+| RF-DETR predictor FP16 | 49.7 | 33.5 | 20 | identical |
+| RF-DETR predictor FP16 + CUDA graph | **35.3** | 17.5 | **28** | identical |
+
+The FP16 predictor's calls alternate between about 17 ms and 40–80 ms (40% slow), independent of the frame
+and of warm-up; the cause (likely host-side pre/post-processing) was not isolated, so the mean is reported.
+No TensorRT engine was built for RF-DETR.
 
 ### Visual results
 

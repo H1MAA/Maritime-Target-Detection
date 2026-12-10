@@ -575,3 +575,26 @@ A review agent read the brief, this log, the README and the tables (read-only). 
 - **Protocol:** scored model = **the last epoch's EMA weights** (`last_ema.pth`; user's choice, 2026-12-10), so no checkpoint is selected; threshold = max F1 on SeaShips val + SDS val (`watch_epochs.py --final`); MODS scored for information; **SeaShips test + SDS test scored once at the end, authorised in advance by the user on 2026-12-10** ("the script should run training, evaluate then test on held-out data one shot").
 - **Budget:** 7 h from the first launch (01:17:51 → 08:17:51 UTC, user, 2026-12-10). `scripts/run_d01.sh` caps training at the deadline minus 45 min for scoring (SIGINT, then `last.ckpt`). A first 14-epoch launch (01:17) was stopped after 9 minutes for this change; with `checkpoint_interval: 1` it would also have written a 543 MB archive per epoch and filled the disk, so the config now keeps one `last.ckpt`. Log: `runs/d01_rfdetr_small_mix_v00.log`; TensorBoard under `runs/d01_rfdetr_small_mix_v00/`.
 - **Caveats for the comparison with p00:** a short schedule for a DETR (RF-DETR's default is 100 epochs), last epoch vs p00's val-chosen checkpoint, RF-DETR's own augmentation (no haze/blur), no tiling at eval; SDS val tiles are not scored for d01 (Ultralytics-only).
+
+## R14 · RF-DETR-S (d01) results: val, MODS, held-out test and runtime (2026-12-10)
+Run of D19 finished cleanly: training 01:27 → 06:51 UTC (20 epochs), scoring of `last_ema.pth` on val + MODS (`runs/d01_rfdetr_small_mix_v00/eval/mix_final_last_ema/`), then SeaShips test + SDS test once at 07:18 (`reports/tables/test_final_d01.md`, `eval/test_final_last_ema/`). Threshold 0.353 = max F1 on SeaShips val + SDS val.
+
+**Training curve (RF-DETR's own val mAP50:95, mix val):** 0.676 after epoch 1, peak 0.687 at epoch 5, 0.690 at epoch 20; between them it stays at 0.67–0.69 while training loss falls 5.3 → 3.3. It was near its plateau after one epoch, so the 20-epoch budget (D19) did not limit it; more epochs would mostly fit the training set.
+
+| | p00 ep50 (final YOLO, D18) | d01 RF-DETR-S last epoch |
+|---|---|---|
+| val AP / F1 (combined, our evaluator) | 0.621 / 0.942 | **0.690 / 0.960** |
+| SeaShips val AP · SDS val R · SDS val tiny / small R (1280 input) | 0.679 · 0.936 · 0.839 / 0.939 | **0.762 · 0.951 · 0.893 / 0.939** |
+| SeaShips test AP / AP50 / F1 (FP / FN) | 0.701 / 0.951 / 0.935 (117 / 68) | **0.765 / 0.978 / 0.952 (96 / 40)** |
+| SDS test AP / AP50 / R / F1 (FP / FN) | 0.548 / 0.869 / 0.808 / 0.872 (139 / 575) | **0.616 / 0.929 / 0.893 / 0.925 (115 / 322)** |
+| SDS test R tiny / small at the 1280 input | 0.598 / 0.809 | **0.812 / 0.833** |
+| MODS (all frames, never tuned on) AP50 / P / R | 0.159 / 0.68 / 0.105 | **0.296** / 0.61 / **0.226** |
+| MODS R small / large | 0.038 / 0.231 | 0.045 / 0.516 |
+| params · end-to-end ms at 1280, RTX 3090 | 9.7 M · 15.3 (PyTorch FP16), 8.9 (TensorRT FP16) | 33.9 M · 81.3 (FP32 as scored), 35.3 (FP16 CUDA graph) |
+
+- **RF-DETR-S is the most accurate model on every split**, and the choice rests on val (+0.07 AP, +0.018 F1), so promoting it is not test-driven. The biggest gain is where the project is hardest: SDS test tiny recall 0.60 → 0.81, SDS test misses 575 → 322. The SDS val→test drop (R9) remains (R 0.951 → 0.893).
+- **MODS improves but is not solved:** recall doubles, almost all of it on large ships (0.23 → 0.52); small MODS ships stay at 4%. R5/R6 (training-data coverage) still holds.
+- **Runtime** (`scripts/benchmark_rfdetr.py` → `reports/tables/runtime_rfdetr.md`; batch 1, 50 SeaShips val frames, 300 timed calls): FP32 eager 81.3 ms (12 FPS); RF-DETR's `inference()` predictor FP32 80.1 ms, FP16 49.7 ms (20 FPS), FP16 + CUDA graph 35.3 ms mean / 17.5 ms median (28 FPS). Both FP16 variants keep every box of the scored FP32 model above the threshold (52/52, IoU ≥ 0.5). FP16 calls alternate between about 17 ms and 40–80 ms (≈40% slow) independent of frame and warm-up; cause not isolated (likely host-side pre/post-processing on the shared CPU), so the mean is the reported figure. No TensorRT engine for RF-DETR.
+- **Headline (README):** two models, a speed/accuracy trade-off: RF-DETR-S most accurate (≈28 FPS at best), YOLO26s-P2 real-time (112 FPS TensorRT). D18 stays the final real-time model; errors, operating points, robustness and videos exist only for it.
+- **Caveats:** single run and seed; last epoch, no checkpoint selection; 3.5× the parameters and a different pretrained backbone (DINOv2), so this compares setups as run, not architectures at equal cost; RF-DETR used its own augmentation (no haze/blur) and was not robustness-tested; SDS val tiles not scored for d01.
+

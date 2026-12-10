@@ -2,7 +2,7 @@
 
 Internal working file (not part of the submission). Read this first when you come back. It records where the work stopped, what exists where, the
 data facts behind the next decision, and the exact next step. Details are in
-`docs/decision_log.md` (D1–D18, F1–F2, R1–R11) and `notebooks/01_data_overview.ipynb`. What the brief
+`docs/decision_log.md` (D1–D19, F1–F2, R1–R14) and `notebooks/01_data_overview.ipynb`. What the brief
 requires, and how far each deliverable is, is in §7.
 
 ---
@@ -13,8 +13,9 @@ requires, and how far each deliverable is, is in §7.
 - **Held-out test scored once (R9, user-authorised 2026-12-09):** SeaShips test AP 0.701 / AP50 0.951 / F1 0.935 (e00: 0.696 / 0.960 / 0.946); SDS test AP50 0.869, R 0.808, tiny R at 1280 input 0.598. Do not rescore (`score_test.py` refuses).
 - **Done since 12-08:** MODS diagnosis, matching rules, class mismatch, missed-ship breakdown (R5, R6); runtime PyTorch and TensorRT (R7, R10: FP16 engine 8.9 ms / 112 FPS at 1280, lossless); demo videos on MODD2 + SDS val with ByteTrack (R8, `reports/videos/`); error analysis with crop sheets on SeaShips/SDS test (R11); README Results section.
 - **Remaining (no GPU needed):** technical report (`reports/technical_report.md` is a stub); README approach + assumptions. Operating points are done (R12, `reports/tables/operating_points.md`).
+- **RF-DETR-S d01 done (D19, R14):** most accurate on every split (val AP 0.690 vs 0.621; SeaShips test AP 0.765; SDS test R 0.893, tiny R 0.812; MODS AP50 0.296) but 28 FPS at best vs YOLO's 112 FPS TensorRT. README headline = both models (speed/accuracy trade-off). Test scored once; do not rescore.
 - **Robustness sweep done (R13).** Review corrections and operating points: R12.
-- **Not done, report as limitations:** P2 vs augment confound (D15), single seed, RF-DETR not run, no relabelled MODS sample, SDS label noise (R11), no edge hardware.
+- **Not done, report as limitations:** P2 vs augment confound (D15), single seed, RF-DETR not robustness-tested and no TensorRT for it, no relabelled MODS sample, SDS label noise (R11), no edge hardware.
 - **Deadline: Thursday 2026-12-10.**
 
 ## 2 · What survives a lost machine
@@ -233,7 +234,7 @@ post-processing method is prescribed. The candidate must make and justify these 
 | False positives | most common false alarms (waves, glare, wakes, horizon/shore structures, birds, clutter), the evidence for the root cause, how to reduce them | not started |
 | False negatives | missed targets, especially distant or low-contrast; **business cost of a miss vs a false alarm** and how it changes the operating point | not started. The threshold rule exists (`max_f1` / `min_precision`, D5), but the cost argument is not written |
 | Data augmentation | realistic maritime variation; why each is physically plausible and which failure mode it targets; avoid unrealistic scenes | not started. Candidate set in `docs/literature_review.md` §4; zoom-out in approach C |
-| Model selection | choose on the problem, not popularity; trade off small-object accuracy, recall, latency, memory, resolution, model size, deployment | partly: YOLO26s chosen (D4), 1280 vs 640 ablation (R1); RF-DETR comparison prepared (`d00`), not run |
+| Model selection | choose on the problem, not popularity; trade off small-object accuracy, recall, latency, memory, resolution, model size, deployment | partly: YOLO26s chosen (D4), 1280 vs 640 ablation (R1); RF-DETR-S d01 run on the same mix (R14): more accurate, slower |
 
 ### 7.3 Dataset and evaluation protocol (from the brief)
 
