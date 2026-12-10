@@ -21,7 +21,7 @@ small boat (left) and a SeaDronesSee validation drone clip (right). Bottom: held
 
 ## Contents
 
-1. [Setup](#setup)
+1. [Setup](#setup) · [Trained models and saved outputs](#trained-models-and-saved-outputs-optional)
 2. [Data](#data) · [Splits](#splits) · [Training data](#training-data)
 3. [Repository layout](#repository-layout)
 4. [Usage](#usage) · [Training](#training) · [Evaluation](#evaluation) · [Analysis, runtime and videos](#analysis-runtime-and-videos)
@@ -36,6 +36,24 @@ Requires [uv](https://docs.astral.sh/uv/) and an NVIDIA GPU with a CUDA 13.2-cap
 uv sync                   # creates .venv, installs torch (cu132) + deps + the `mtd` package (editable)
 uv sync --extra detr      # adds RF-DETR (needed for the RF-DETR models only)
 ```
+
+### Trained models and saved outputs (optional)
+
+Weights, predictions and logs are not in git. To reuse the trained models or rebuild the tables without
+retraining, download them from Google Drive: **[Google Drive folder](https://drive.google.com/drive/folders/1GU54DvHBuhtqiy-Hrk1S4lep79oW1XaP?usp=sharing)**
+
+| download | contents |
+|---|---|
+| `cvod01_offgpu_bundle.tar.gz` (~870 MB) | `runs/`: eval outputs, saved predictions and logs of every experiment, plus the final weights (RF-DETR-S `runs/d01_rfdetr_small_mix_v00/last_ema.pth`, YOLO26s-P2 `runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`); `data/processed/*/` annotations, `images.csv`, `boxes.csv` |
+| `checkpoints/` (~2 GB) | every other weight at its repo path: saved YOLO26s-P2 epochs, the baseline and probe runs, the RF-DETR resume checkpoint, and the TensorRT engines (built for an RTX 3090 with TensorRT 10.16; rebuild them for other GPUs with `scripts/export_engines.py` / `scripts/export_rfdetr_trt.py`) |
+
+```bash
+# from the repo root
+tar -xzf /path/to/cvod01_offgpu_bundle.tar.gz
+cp -r /path/to/checkpoints/runs .            # optional: all other checkpoints
+```
+
+Images are not included: rebuild them with the commands in [Data](#data) and [Usage](#usage).
 
 ## Data
 
@@ -63,7 +81,9 @@ All models detect one class, `vessel` (all SeaShips classes; SeaDronesSee `boat`
   one split. Method and checks: `reports/tables/split_seaships.md`.
 - **SeaDronesSee:** its test labels are not public, so the labelled frames are re-split by source video:
   7,153 train / 1,708 val / 1,616 test (`data/splits/seadronessee/`).
-- **Test splits** were scored once, at the end, at the threshold chosen on val.
+- **Test splits** were scored once per model, at the threshold chosen on that model's val, and never used
+  to choose a model, checkpoint or threshold: the SeaShips-only baseline on SeaShips test, and each of the
+  two final models on SeaShips test and SeaDronesSee test.
 
 ### Training data
 
