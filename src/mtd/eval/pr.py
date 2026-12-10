@@ -66,8 +66,10 @@ def pr_curve(scores: np.ndarray, tp: np.ndarray, n_gt: int) -> PRCurve:
     return PRCurve(thresholds=s[last], precision=ctp / (ctp + cfp), recall=ctp / max(n_gt, 1))
 
 
-def select_threshold(curve: PRCurve, rule: str = "max_f1", min_precision: float | None = None) -> float:
-    """Confidence threshold by `max_f1`, or `min_precision` (highest recall with P >= min)."""
+def select_threshold(curve: PRCurve, rule: str = "max_f1", min_precision: float | None = None,
+                     min_recall: float | None = None) -> float:
+    """Confidence threshold by `max_f1`, `min_precision` (highest recall with P >= min) or
+    `min_recall` (highest threshold, i.e. fewest false alarms, with R >= min)."""
     if rule == "max_f1":
         return float(curve.thresholds[int(curve.f1.argmax())])
     if rule == "min_precision":
@@ -75,6 +77,11 @@ def select_threshold(curve: PRCurve, rule: str = "max_f1", min_precision: float 
         if not len(ok):
             raise ValueError(f"precision never reaches {min_precision}")
         return float(curve.thresholds[ok[curve.recall[ok].argmax()]])
+    if rule == "min_recall":
+        ok = np.flatnonzero(curve.recall >= min_recall)
+        if not len(ok):
+            raise ValueError(f"recall never reaches {min_recall}")
+        return float(curve.thresholds[ok[0]])          # thresholds descend: the first is the highest
     raise ValueError(f"unknown threshold rule {rule!r}")
 
 

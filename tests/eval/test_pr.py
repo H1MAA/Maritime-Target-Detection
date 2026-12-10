@@ -93,3 +93,17 @@ def test_recall_by_bin_at_threshold():
 def test_pr_curve_without_detections_is_empty():
     curve = pr_curve(np.zeros(0), np.zeros(0, bool), n_gt=3)
     assert len(curve.thresholds) == len(curve.precision) == len(curve.recall) == 0
+
+
+def test_min_recall_rule_picks_the_highest_threshold_reaching_the_recall():
+    import numpy as np
+
+    from mtd.eval.pr import PRCurve, select_threshold
+
+    c = PRCurve(thresholds=np.array([0.9, 0.7, 0.5, 0.3, 0.1]),
+                precision=np.array([1.0, 1.0, 0.9, 0.8, 0.6]),
+                recall=np.array([0.2, 0.5, 0.8, 0.9, 0.95]))
+    assert select_threshold(c, "min_recall", min_recall=0.85) == 0.3
+    assert select_threshold(c, "min_recall", min_recall=0.8) == 0.5
+    with pytest.raises(ValueError):
+        select_threshold(c, "min_recall", min_recall=0.99)

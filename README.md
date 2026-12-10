@@ -72,7 +72,8 @@ uv run python scripts/train.py    --config configs/experiments/e00_yolo26s_1280.
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml   # val
 uv run python scripts/train.py    --config configs/experiments/e01_yolo26s_640.yaml
 uv run python scripts/evaluate.py --config configs/experiments/e01_yolo26s_640.yaml
-# SeaDronesSee small-object track: convert, split by source video, then tiled vs full-frame
+# SeaDronesSee small-object track: convert, split by source video (s00/s01 SDS-only runs: prepared, not run;
+#   superseded by the joint SeaShips + SDS mixes below, D12)
 uv run python scripts/prepare_data.py       --config configs/data/seadronessee.yaml
 uv run python scripts/make_split_grouped.py --config configs/data/seadronessee.yaml   # or apply_split.py
 uv run python scripts/train.py    --config configs/experiments/s00_yolo26s_sds_tile1280.yaml
@@ -85,7 +86,7 @@ uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/seadronessee.yaml --gt-classes boat,jetski --tile 1280
 #   a whole external dataset with no split of its own (refused for datasets with a held-out test)
 uv run python scripts/evaluate.py --config configs/experiments/e00_yolo26s_1280.yaml     --data configs/data/mods.yaml --split all
-# optional DETR comparison (Apache-2.0 RF-DETR)
+# optional DETR comparison (Apache-2.0 RF-DETR) -- prepared, not run
 uv sync --extra detr
 uv run python scripts/train.py --config configs/experiments/d00_rfdetr_small_1280.yaml
 ```
@@ -186,8 +187,11 @@ Method and checks: `reports/tables/split_seaships.md`.
 **Final model:** YOLO26s with a P2 (stride-4) head, class-agnostic `vessel`, 1280 input, trained on
 SeaShips train + SeaDronesSee (SDS) vessels from horizontal and oblique drone views, with haze,
 contrast and blur augmentation; checkpoint of epoch 50 (`runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`),
-confidence threshold 0.271. Checkpoint and threshold were chosen on SeaShips val + SDS val only
-(max F1, D18); each test split was scored once at the end (R9). Full history: `docs/decision_log.md`.
+confidence threshold 0.271. Checkpoint (highest val F1 among the saved every-5th-epoch checkpoints; epoch
+40 ties, 0.9416 vs 0.9418) and threshold (max F1) were chosen on SeaShips val + SDS val only (D18, R12);
+each test split was scored once at the end (R9). Full history: `docs/decision_log.md`.
+SDS sizes are given at the 1280 network input: its 4K drone frames are shrunk about 3× before the
+detector sees them, so native-pixel bins (D3) would put almost no SDS vessel in the tiny bin.
 
 ### Held-out test (`reports/tables/test_final.md`)
 
@@ -202,25 +206,41 @@ By target size (√area; native pixels, and at the 1280 network input for SDS's 
 | test set | AP tiny / small / medium / large | recall tiny / small / medium / large |
 |---|---|---|
 | SeaShips (no tiny or small ships) | – / – / 0.652 / 0.705 | – / – / 0.969 / 0.950 |
-| SDS, native size bins | 0.263 / 0.352 / 0.479 / 0.665 | (n = 2) / 0.439 / 0.804 / 0.955 |
+| SDS, native size bins | – (n = 2) / 0.352 / 0.479 / 0.665 | – (n = 2) / 0.439 / 0.804 / 0.955 |
 | SDS, size at the 1280 input | | **0.598** / 0.809 / 0.953 / 1.000 (n = 1,018 / 544 / 1,331 / 105) |
 
-- Small-vessel training did not cost SeaShips accuracy (AP 0.701 vs 0.696; slightly lower precision).
+- Small-vessel training did not cost SeaShips accuracy (AP 0.701 vs 0.696). The two models use
+  different val thresholds (0.271 vs 0.335), so only AP is like for like; F1 −0.011 and 32 more false
+  alarms are within single-run noise.
 - **Overall mAP hides small-target failure:** the SeaShips-only baseline scores AP50 0.96 on SeaShips
-  but finds **0%** of tiny and small SDS vessels (recall 0.21 overall, R2). The final model finds 60% of
-  vessels under 16 px at the network input on SDS test (84% on val).
-- SDS test is lower than val because its 9 videos contain twice as many near-horizontal shots
-  (distant vessels on the horizon: recall 0.64 vs 0.91 on val) and a top-down view not trained on (R9).
+  but finds **none** of the tiny and 14% of the small SDS val vessels at the network input (recall 0.21
+  overall, R2/R3). The final model finds 60% of vessels under 16 px at the network input on SDS test
+  (84% on val).
+- SDS test is lower than val, and not only because of its view mix: recall falls inside each camera
+  view too (near-horizontal 0.91 → 0.64). The misses sit in a few test videos: one video of distant
+  sailboats on the horizon holds 47% of them (R9, R11). With 9 videos per split, val did not contain
+  this case.
+- "Small" here means small in pixels, mostly in drone views. Distant vessels at eye level, against a
+  shoreline (MODS, MODD2), are not solved (below).
 
 ### Model comparison on val (combined SeaShips val + SDS val; D18)
 
 | model | what changes | thr | val AP / F1 | SeaShips AP | SDS R | SDS tiny / small R (1280 input) |
 |---|---|---|---|---|---|---|
 | e00 | SeaShips only, 1280 | 0.064 | 0.279 / 0.570 | 0.680 | 0.209 | 0.000 / 0.138 |
-| e01 | SeaShips only, 640 (R1) | – | – | 0.663 | – | – |
+| e01 | SeaShips only, 640 (R1; SeaShips val only) | 0.505 | – | 0.663 | – | – |
 | v00 | + SDS vessels (horizontal and oblique views), 15 epochs | 0.387 | 0.594 / 0.913 | 0.624 | 0.883 | 0.631 / 0.887 |
 | **p00 epoch 50** | + P2 head, haze/contrast/blur, 50 epochs | 0.271 | **0.621 / 0.942** | 0.679 | 0.936 | **0.839 / 0.939** |
 | p00 epoch 100 | same, end of schedule (overfits the SDS videos, R4) | 0.190 | 0.601 / 0.919 | 0.668 | 0.895 | 0.664 / 0.894 |
+| *v00, mean of epochs 11–15* | equal-epoch check (per-epoch watcher, R12) | – | 0.583 / 0.923 | 0.611 | 0.911 | 0.752 / 0.911 |
+| *p00, mean of epochs 11–15* | equal-epoch check | – | 0.577 / 0.917 | 0.589 | 0.901 | 0.710 / 0.894 |
+
+- **The measurable improvement is the data.** Adding SDS vessels (e00 → v00) takes tiny-vessel recall
+  from 0 to about 0.75 with SeaShips held. At equal epochs the P2 head plus haze/contrast/blur
+  augmentation shows **no measurable gain** over v00 (rows in italics; epoch-to-epoch noise is ±0.08 on
+  tiny recall), so p00's lead at epoch 50 comes from training longer (v00 was a 15-epoch probe). P2 and
+  the augmentations are kept as design choices that cost about 2 ms, not as proven gains; their effects
+  are also confounded with each other (D15).
 
 ### Errors (`reports/tables/errors_test.md`, crop sheets in `reports/figures/errors/`, R11)
 
@@ -228,21 +248,61 @@ By target size (√area; native pixels, and at the 1280 network input for SDS's 
   the network input, and three of the 9 test videos hold 88% of them: distant sailboats on the horizon, a
   washed-out overcast horizon, and a top-down view. On SeaShips the few misses are ships in tight groups boxed differently from the
   annotation.
-- **False alarms are not waves or glare.** On SeaShips they are mostly real but unlabelled boats or parts
-  of ships. On SDS they are people in the water (swimmers in life jackets, life rings: 35%) and buoys.
-  Sun glare and port cranes gave none in the MODD2 video (R8). About 0.1 false alarms per image.
-- Operating point: threshold at max F1 on val. Recall-oriented settings are a deployment choice
-  (a missed vessel usually costs more than an operator dismissing a false alarm).
+- **On these test sets, false alarms are not waves or glare.** On SeaShips they are mostly real but
+  unlabelled boats or parts of ships (from a sample of crops). On SDS they are people in the water (swimmers in life jackets, life rings: 35%) and buoys.
+  Sun glare and port cranes gave none in the MODD2 video (R8); on MODS a few false alarms are sun
+  glitter and unlabelled moored boats (R5). About 0.1 false alarms per image.
 
-### Generalisation to other cameras (MODS, MODD2; never trained on, never used for a choice)
+### Operating point: misses vs false alarms (`reports/tables/operating_points.md`, val)
+
+| threshold rule (chosen on val) | thr | P | R | false alarms / image | misses | SDS tiny R (1280) |
+|---|---|---|---|---|---|---|
+| max F1 (reported) | 0.271 | 0.942 | 0.941 | 0.096 | 271 | 0.839 |
+| recall ≥ 0.95 | 0.111 | 0.927 | 0.950 | 0.125 | 230 | 0.873 |
+| recall ≥ 0.96 | 0.007 | 0.689 | 0.960 | 0.720 | 184 | 0.904 |
+| precision ≥ 0.97 | 0.659 | 0.970 | 0.856 | 0.044 | 664 | 0.461 |
+
+A missed vessel (collision risk, an unseen intruder) usually costs more than an operator dismissing a
+false alarm, so a surveillance deployment should sit at or slightly below max F1. Moving from 0.271 to
+0.111 removes 15% of the misses (and raises tiny-vessel recall 0.84 → 0.87) for 0.03 more false alarms
+per image. That is 0.7 per second at 25 fps before tracking; requiring a track to persist over a few
+frames (ByteTrack, as in the videos) removes most single-frame false alarms. Going further (recall 0.96)
+costs 7.5× the false alarms. On SDS test, 279 of the 575 misses were scored below the threshold (R11),
+so a lower threshold recovers part of them; the other 296 were never proposed and need better data.
+
+### Robustness to image degradation (`reports/tables/robustness.md`, R13)
+
+SeaShips val + SDS val re-scored under fixed perturbations (`src/mtd/augment/perturb.py`; example:
+`reports/figures/robustness_examples.jpg`), each model at its own val threshold. Change in recall vs clean:
+
+| condition | final model: SDS tiny / SeaShips | v00 (no haze/blur augmentation): SDS tiny / SeaShips |
+|---|---|---|
+| haze, strong (outside the training range) | −0.05 / −0.01 | −0.35 / −0.15 |
+| motion blur 15 px (vibration) | −0.09 / −0.02 | −0.16 / −0.08 |
+| sensor noise σ 20 | −0.49 / −0.03 | −0.38 / −0.05 |
+| low light | −0.19 / −0.01 | −0.27 / −0.03 |
+| JPEG q20 / overexposure / mild haze, blur, noise | −0.01 to −0.08 / ≤ −0.01 | −0.03 to −0.08 / ≤ −0.01 |
+
+Large ships are robust under every condition; tiny vessels are not. False alarms do not rise under any
+condition (precision 0.94–0.97). The final model resists haze and blur, which it was augmented for, far
+better than v00, but not noise and low light, which it was not: those are the next augmentations
+(caveat: p00 also differs from v00 in the P2 head and in training length).
+
+### Generalisation to other cameras (MODS, MODD2; never trained on)
+
+MODS was never used for the checkpoint or the threshold. It was one input when choosing the v00 data mix
+over h00 (R3); v00 also won on SDS val, so that choice stands without it.
 
 MODS (7,754 frames from a small boat in a marina and bay, 26,657 ships) is the hard external check:
-final model AP50 0.159, precision 0.68, recall 0.105 (R5, R6, D18). Most misses are boats moored against quays and
-shorelines at eye level, a scene type neither training set shows; a COCO-pretrained detector finds 2–10×
-more of them, so the gap is training-data coverage, not target size. MODS also boxes only the hull:
+final model AP50 0.159 (pycocotools; 0.154 with all-point interpolation), precision 0.68, recall 0.105
+(R5, R6, D18). Most misses are boats moored against quays and
+shorelines at eye level, a scene type neither training set shows. A COCO-pretrained detector, without any fine-tuning, finds
+2–10× more of them than our fine-tuned v00 / p00 (R6; on the same every-4th MODS frames AP50 0.275 vs v00's 0.141, R5), so
+fine-tuning narrowed "vessel" to the training scenes: the gap is training-data coverage, not target size. MODS also boxes only the hull:
 with a matching rule that accepts the taller whole-vessel box, the final model's precision rises from 0.68
-to 0.83 but recall only from 0.105 to 0.128 (`reports/tables/matching_check_final.md`). On MODD2 video the final model misses more eye-level boats
-than the earlier v00 model (R8).
+to 0.83 but recall only from 0.105 to 0.128 (`reports/tables/matching_check_final.md`). Against v00, the final model has higher MODS recall overall (0.105 vs 0.085; small ships 0.038 vs
+0.012) but lower on large ships (0.231 vs 0.294), and on MODD2 video it keeps a close dinghy in fewer
+frames (R8, R12).
 
 ### Runtime (RTX 3090, batch 1, 1920×1080 frames, end to end; `reports/tables/runtime*.md`, R7, R10)
 

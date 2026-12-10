@@ -430,7 +430,7 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 | **p00 epoch 50** | **0.271** | **0.621 / 0.945 / 0.942** | **0.679 / 0.962** | **0.592 / 0.936** | **0.839 / 0.939** | 0.159 / 0.105 |
 | p00 epoch 100 | 0.190 | 0.601 / 0.925 / 0.919 | 0.668 / 0.937 | 0.565 / 0.895 | 0.664 / 0.894 | 0.094 / 0.063 |
 
-- p00 at epoch 50 is best on every val metric, as R4's per-epoch curve predicted. It keeps SeaShips at e00's level (AP 0.679 vs 0.680) while SDS tiny-vessel recall goes from 0 to 0.84.
+- Among these candidates p00 at epoch 50 is best on every val metric. Among p00's own saved checkpoints (every 5th epoch) it has the highest val F1, tied with epoch 40 (0.9418 vs 0.9416; epoch 40 has slightly higher val AP / AP50), see R12. It keeps SeaShips at e00's level (AP 0.679 vs 0.680) while SDS tiny-vessel recall goes from 0 to 0.84.
 - Scores: `runs/p00_yolo26s_p2_mix_v00/eval/mix_final_epoch49/metrics.json` (`watch_epochs.py --final --weights .../epoch49.pt`).
 - Held-out test score: R9 (authorised by the user on 2026-12-09).
 
@@ -474,7 +474,7 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 | **p00 ep50** | SDS test (1,616 img, vessels) | 2,998 | 0.548 | 0.869 | 0.595 | 0.946 | 0.808 | 0.872 | 139 | 575 | tiny 0.26, small 0.35, medium 0.48, large 0.67 | at 1280 input: tiny 0.598, small 0.809, medium 0.953, large 1.000 |
 
 - **SeaShips:** the small-vessel model keeps the SeaShips-only baseline's level on new recordings (AP 0.701 vs 0.696, AP75 +0.016, AP50 −0.009); it trades a little precision (32 more FP) at its own threshold. SeaShips test has no tiny or small ships (F1), so it cannot show the small-target gain.
-- **SDS test is the unbiased small-target number** (SDS val chose the checkpoint and the threshold): recall 0.81, tiny vessels at the 1280 input 0.60. Lower than val (0.94 and 0.84). By camera view (gimbal pitch, F2) the gap is the view mix of the 9 test videos, not a general drop:
+- **SDS test is the unbiased small-target number** (SDS val chose the checkpoint and the threshold): recall 0.81, tiny vessels at the 1280 input 0.60. Lower than val (0.94 and 0.84). By camera view (gimbal pitch, F2); correction in R12: recall also falls inside views, so the cause is a few test videos rather than the view mix alone:
 
 | SDS view | val vessels / recall | test vessels / recall |
 |---|---|---|
@@ -533,3 +533,38 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 - Label quality limits the measurable precision on SeaShips (unlabelled small boats) and recall on SDS (offset boxes, buoys labelled as boats); a production dataset needs a labelling pass on these cases.
 
 **Final model on MODS under the matching rules** (`reports/tables/matching_check_final.md`, all frames, threshold 0.271): IoU 0.5 AP 0.154, P 0.681, R 0.105, FP 1,309; hull rule AP 0.234, P 0.833, R 0.128, FP 685. Same pattern as v00 (R5): the box convention explains the precision gap, not the recall gap.
+
+## R12 · Corrections after an independent review of the analysis (2026-12-10)
+A review agent read the brief, this log, the README and the tables (read-only). Its findings were checked against the files; the ones below were confirmed and fixed in the README (and here):
+- **P2 + augmentation gain not shown.** Per-epoch watcher, means of epochs 11–15: v00 val AP 0.583, F1 0.923, SeaShips AP 0.611, SDS tiny R 0.752; p00 0.577, 0.917, 0.589, 0.710 (v00 tiny R ranges 0.63–0.85 over those epochs). At equal epochs P2 + haze/contrast/blur gives no measurable gain; p00 epoch 50's lead over v00 epoch 15 comes from the longer schedule (v00 was a 15-epoch probe). The measurable improvement is the data (e00 → v00: SDS tiny R 0 → ~0.75). P2 and the augments stay in the final model as design choices (~2 ms), not proven gains.
+- **Checkpoint rule stated precisely (D18):** highest val F1 among saved checkpoints (every 5th epoch): epoch 50 0.9418, epoch 40 0.9416 (epoch 40: val AP 0.626 vs 0.621). MODS was not used; epoch 50 happens to have a local MODS high (0.162 vs 0.140 at epoch 40).
+- **MODS and choices:** MODS was one input to choosing v00 over h00 (R3, D13); v00 also wins on SDS val, so the choice stands. MODS was never used for checkpoints or thresholds. The README no longer says "never used for a choice".
+- **SDS test drop (R9):** recall falls within views (horizontal 0.91 → 0.64, steep 0.97 → 0.65), so the view mix alone does not explain it; the misses sit in a few videos (R11).
+- **e00 on SDS:** none of the tiny and 14% of the small val vessels at the 1280 input (R3), not "0% of small".
+- **Noise:** SDS native AP_tiny (n = 2) removed from the README. e00 vs p00 on SeaShips test use different val thresholds; only AP is like for like.
+- **MODS numbers:** AP50 0.159 is pycocotools (D18), 0.154 the all-point interpolation in `matching_check_final.md`. R6's missed-ship breakdown and "COCO 2–10×" use v00 and p00 **epoch 100**. Final model vs v00 on MODS: higher recall (0.105 vs 0.085, small 0.038 vs 0.012), lower large recall (0.231 vs 0.294); on MODD2 it keeps the close dinghy in fewer frames (R8). Both reported.
+- **"False alarms are not waves or glare"** limited to SeaShips/SDS test (sample-based); MODS has some sun-glitter FPs (R5).
+- **Added:** operating-point table on val (`scripts/operating_points.py`, `reports/tables/operating_points.md`): max F1 0.271 → P 0.942 / R 0.941 / 0.096 FP per image; recall ≥ 0.95 at 0.111 → 0.927 / 0.950 / 0.125 (−15% misses, tiny R 0.84 → 0.87); recall ≥ 0.96 needs 0.007 (0.72 FP per image); precision ≥ 0.97 at 0.659 → tiny R 0.46. SeaShips test prediction stills (`scripts/render_samples.py`, `reports/samples/seaships_test_*.jpg`).
+- README Usage marks the s00/s01 (SDS-only) and d00 (RF-DETR) commands as prepared, not run.
+
+## R13 · Robustness test: SeaShips val + SDS val under fixed perturbations (2026-12-10)
+`scripts/robustness_test.py` with `src/mtd/augment/perturb.py` (deterministic per image) → `reports/tables/robustness.md`, example `reports/figures/robustness_examples.jpg`. Each model at its own combined-val threshold; every image decoded once and all conditions predicted together. Conditions: haze (t 0.8, inside p00's haze augmentation range; t 0.5, outside), motion blur 7 / 15 px (vibration, platform motion), Gaussian noise σ 8 / 20, JPEG q20, overexposure (gain 1.3 + 30), low light (gain 0.4 + σ 4 noise). The training augmentations (D15) cover haze, contrast loss and blur (3–7 px); noise, JPEG and exposure shifts are not trained on.
+
+**Δ recall vs clean** (SDS tiny = < 16 px at the 1280 input; clean: p00 0.839, v00 0.631):
+
+| condition | p00 ep50 (final): SDS tiny / SDS all / SeaShips | v00 ep15: SDS tiny / SDS all / SeaShips |
+|---|---|---|
+| haze mild (t 0.8) | −0.01 / −0.00 / +0.00 | −0.06 / −0.03 / −0.01 |
+| haze strong (t 0.5) | **−0.05** / −0.02 / −0.01 | **−0.35** / −0.13 / −0.15 |
+| blur mild (7 px) | −0.02 / +0.00 / −0.01 | −0.07 / −0.01 / −0.01 |
+| blur strong (15 px) | **−0.09** / −0.02 / −0.02 | **−0.16** / −0.06 / −0.08 |
+| noise mild (σ 8) | −0.08 / −0.02 / −0.01 | −0.08 / −0.01 / −0.00 |
+| noise strong (σ 20) | **−0.49** / −0.14 / −0.03 | −0.38 / −0.10 / −0.05 |
+| JPEG q20 | −0.06 / −0.01 / −0.01 | −0.03 / −0.01 / −0.01 |
+| overexposed | −0.02 / −0.02 / −0.01 | −0.04 / −0.02 / −0.00 |
+| low light | **−0.19** / −0.04 / −0.01 | −0.27 / −0.08 / −0.03 |
+
+- **Large vessels are robust:** SeaShips recall drops ≤ 0.025 for the final model under every condition. **Tiny vessels carry the risk:** the same perturbations cost them up to 0.49 recall.
+- **False alarms do not rise** under any condition (SDS precision 0.94–0.97); degradations make the model quieter, not noisier.
+- **Augmentation evidence:** p00 is far more robust than v00 to the conditions it was augmented for (strong haze −0.05 vs −0.35 tiny recall, −0.01 vs −0.15 on SeaShips; strong blur −0.09 vs −0.16), but not to those it was not (strong noise −0.49 vs −0.38, low light −0.19 vs −0.27, JPEG −0.06 vs −0.03). This is the pattern expected if haze/blur augmentation buys robustness without changing clean accuracy (R12). Caveat: p00 also differs in the P2 head and in 50 vs 15 epochs.
+- **Implications:** sensor noise and low light are the weak points for tiny targets (add noise / gain / low-light augmentation, or denoise before detection; for night operations a thermal channel); strong haze is handled.

@@ -1,6 +1,6 @@
 # ⚠️ SUPER IMPORTANT: project state and the next step to take (updated 2026-12-10)
 
-Read this first when you come back. It records where the work stopped, what exists where, the
+Internal working file (not part of the submission). Read this first when you come back. It records where the work stopped, what exists where, the
 data facts behind the next decision, and the exact next step. Details are in
 `docs/decision_log.md` (D1–D18, F1–F2, R1–R11) and `notebooks/01_data_overview.ipynb`. What the brief
 requires, and how far each deliverable is, is in §7.
@@ -12,8 +12,8 @@ requires, and how far each deliverable is, is in §7.
 - **Final model (D18):** p00 = YOLO26s + P2 head on SeaShips + SDS vessels (v00 mix) with haze/contrast/blur, **epoch 50** (`runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`), threshold **0.271**, chosen on combined val only.
 - **Held-out test scored once (R9, user-authorised 2026-12-09):** SeaShips test AP 0.701 / AP50 0.951 / F1 0.935 (e00: 0.696 / 0.960 / 0.946); SDS test AP50 0.869, R 0.808, tiny R at 1280 input 0.598. Do not rescore (`score_test.py` refuses).
 - **Done since 12-08:** MODS diagnosis, matching rules, class mismatch, missed-ship breakdown (R5, R6); runtime PyTorch and TensorRT (R7, R10: FP16 engine 8.9 ms / 112 FPS at 1280, lossless); demo videos on MODD2 + SDS val with ByteTrack (R8, `reports/videos/`); error analysis with crop sheets on SeaShips/SDS test (R11); README Results section.
-- **Remaining (no GPU needed):** technical report (`reports/technical_report.md` is a stub); README approach + assumptions; operating-point table (P/R/FP-per-image at 3 thresholds from saved val predictions).
-- **Optional, needs GPU (or slow CPU):** robustness sweep (val under haze / glare / blur / noise / shift).
+- **Remaining (no GPU needed):** technical report (`reports/technical_report.md` is a stub); README approach + assumptions. Operating points are done (R12, `reports/tables/operating_points.md`).
+- **Robustness sweep done (R13).** Review corrections and operating points: R12.
 - **Not done, report as limitations:** P2 vs augment confound (D15), single seed, RF-DETR not run, no relabelled MODS sample, SDS label noise (R11), no edge hardware.
 - **Deadline: Thursday 2026-12-10.**
 
@@ -61,7 +61,7 @@ Then restore `runs/` from Drive (or extract the off-GPU bundle).
 | Zero-shot e00/e01 on SDS val and MODS | recall 4–22%; **0 on tiny/small vessels** | R2 |
 | Data overview of all three datasets | tables, plots, sample frames | `notebooks/01_data_overview.ipynb` |
 
-**Test-set note:** SeaShips test has been scored **once, for e00**, before the SDS / RF-DETR work.
+**Test-set note:** SeaShips test has been scored twice: e00 (R2, 2026-12-07) and the final p00 epoch 50 (R9, 2026-12-09, with SDS test). Neither was used for any choice.
 Nothing was selected on it. Any later model choice must still be justified on val only (R2).
 
 ## 4 · The three datasets (facts for the decision)
@@ -196,7 +196,7 @@ cause; simulated far-field SeaShips val (downscaled frames); RF-DETR comparison.
 | 6 | sample images + video | done: `reports/videos/` (6 MODD2 + 1 SDS clip, ByteTrack), `reports/samples/` |
 | 7 | runtime | done: R7 (PyTorch GPU/CPU), R10 (TensorRT FP32/FP16/INT8) |
 | bonus | tracking | done in the videos (ByteTrack at the operating threshold) |
-| req 3 | robustness across variation | partial: augmentations (D15), haze probe (R5), glare clip (R8); no perturbation sweep |
+| req 3 | robustness across variation | done: perturbation sweep on val (R13), augmentations (D15), glare clip (R8) |
 
 
 The PDF is kept outside git (`.gitignore`: `docs/assignment/*.pdf`). This section transcribes its
