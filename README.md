@@ -124,7 +124,7 @@ uv run python scripts/train.py --config configs/experiments/<experiment>.yaml
 | YOLO26s, SeaShips-only, 640 input | SeaShips | `e01_yolo26s_640` | trained |
 | YOLO26s, probe: near-horizontal tiles mix | SeaShips + SDS tiles | `h00_yolo26s_mix_hor_tiles` | 15 epochs |
 | YOLO26s, probe: horizontal + oblique mix | training mix | `v00_yolo26s_mix_view_full` | 15 epochs |
-| **YOLO26s-P2** (stride-4 head, haze/contrast/blur augmentation): **real-time model** | training mix | `p00_yolo26s_p2_mix_v00` | trained, epoch 50 used |
+| **YOLO26s-P2** (stride-4 head, haze/contrast/blur augmentation): **fastest model** | training mix | `p00_yolo26s_p2_mix_v00` | trained, epoch 50 used |
 | **RF-DETR-S**: **most accurate model** | training mix | `d01_rfdetr_small_mix_v00` | trained, 20 epochs |
 | YOLO26s-P2 on the tiles mix | SeaShips + SDS tiles | `p00_yolo26s_p2_mix_h00` | prepared, not run |
 | RF-DETR-S, SeaShips only | SeaShips | `d00_rfdetr_small_1280` | prepared, not run |
@@ -171,7 +171,7 @@ uv run --extra detr python scripts/predict_video.py --weights <weights> --metric
     --frames-dir <frames folder> --glob '*L.jpg' --fps 10 --track --label "<model name>" --out reports/videos/<name>.mp4
 ```
 
-TensorRT (YOLO models; TensorRT 10.x in a temporary overlay environment):
+TensorRT (TensorRT 10.x in a temporary overlay environment):
 
 ```bash
 TRT="env -u UV_NO_CACHE UV_LINK_MODE=symlink UV_CACHE_DIR=/workspace/.uvcache_trt uv run \
@@ -180,6 +180,10 @@ TRT="env -u UV_NO_CACHE UV_LINK_MODE=symlink UV_CACHE_DIR=/workspace/.uvcache_tr
 $TRT python scripts/export_engines.py --weights <weights.pt> --name <name> --precision fp16 int8 \
     --data data/processed/mix/v00/dataset.yaml
 $TRT python scripts/benchmark.py --models <name>=runs/<experiment>/export/<name>_fp16.engine --precision 16
+# RF-DETR: RF-DETR's own exporter (ONNX -> FP16 engine), then speed and boxes vs the scored model
+$TRT --extra detr --inexact --with polygraphy --with onnxconverter-common python scripts/export_rfdetr_trt.py
+$TRT --extra detr --inexact --with polygraphy --with onnxconverter-common python scripts/benchmark_rfdetr.py \
+    --engine runs/d01_rfdetr_small_mix_v00/export/rfdetr_s_fp16.trt --frames 200 --out reports/tables/runtime_rfdetr_tensorrt
 ```
 
 Interactive browsing of predictions, TP/FP/FN and error patches with FiftyOne:
@@ -192,13 +196,13 @@ uv run --with fiftyone python scripts/fiftyone_app.py serve      # 127.0.0.1:151
 
 ## Results
 
-Two models, a speed/accuracy trade-off. Both are trained on the same data, chosen and thresholded on val
-only, and scored once on the held-out test splits.
+Two models, a speed/accuracy trade-off; both run in real time on an RTX 3090. Both are trained on the same
+data, chosen and thresholded on val only, and scored once on the held-out test splits.
 
 | | val AP / F1 | SeaShips test AP / F1 | SDS test AP / recall | SDS test tiny-vessel recall | RTX 3090 speed, 1280 input |
 |---|---|---|---|---|---|
-| **RF-DETR-S** (most accurate) | **0.690 / 0.960** | **0.765 / 0.952** | **0.616 / 0.893** | **0.812** | 28 FPS (FP16) |
-| **YOLO26s-P2** (real-time) | 0.621 / 0.942 | 0.701 / 0.935 | 0.548 / 0.808 | 0.598 | **112 FPS** (TensorRT FP16) |
+| **RF-DETR-S** (most accurate) | **0.690 / 0.960** | **0.765 / 0.952** | **0.616 / 0.893** | **0.812** | 72 FPS (TensorRT FP16) |
+| **YOLO26s-P2** (fastest) | 0.621 / 0.942 | 0.701 / 0.935 | 0.548 / 0.808 | 0.598 | **112 FPS** (TensorRT FP16) |
 
 Val = SeaShips val + SeaDronesSee (SDS) val. SDS sizes are measured at the 1280 network input (4K drone
 frames shrink about 3×); tiny = under 16 px.
@@ -274,10 +278,13 @@ found (orange); the boats moored along the quay (cyan labels) are not. Right: 3.
 | **YOLO26s-P2, TensorRT FP16** | **8.9** | **112** | unchanged |
 | YOLO26s-P2, TensorRT INT8 | 7.4 | 135 | SeaShips AP −0.02 |
 | YOLO26s-P2, CPU (AMD EPYC 7B12) | 198 | 5 | – |
-| RF-DETR-S, PyTorch FP32 (as scored) | 81.3 | 12 | reference |
-| RF-DETR-S, FP16 + CUDA graph | 35.3 | 28 | same boxes |
+| RF-DETR-S, PyTorch FP32 (as scored) | 81.0 | 12 | reference |
+| RF-DETR-S, PyTorch FP16 + CUDA graph | 18.9 | 53 | same boxes |
+| **RF-DETR-S, TensorRT FP16** | **14.0** | **72** | same boxes (263 / 263 on 200 frames) |
 
-RF-DETR-S has 33.9 M parameters against 9.7 M for YOLO26s-P2; no TensorRT engine was built for it.
+RF-DETR-S has 33.9 M parameters against 9.7 M for YOLO26s-P2. RF-DETR's timings use 8 CPU threads: with
+torch's default 64 threads on this 128-core host, its CPU-side pre/post-processing alternated between fast
+and slow calls (TensorRT mean 37 ms, median 14 ms). YOLO's timing is the same either way (8.9 ms).
 
 ## Visual results
 

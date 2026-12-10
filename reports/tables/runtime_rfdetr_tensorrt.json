@@ -1,0 +1,42 @@
+{
+ "env": {
+  "device_name": "NVIDIA GeForce RTX 3090",
+  "torch": "2.15.0+cu132",
+  "rfdetr": "?"
+ },
+ "weights": "runs/d01_rfdetr_small_mix_v00/last_ema.pth",
+ "params_M": 33.855332,
+ "resolution": 1280,
+ "threshold": 0.35266,
+ "n_frames": 200,
+ "warmup": 30,
+ "iters": 300,
+ "rows": [
+  {
+   "variant": "eager fp32",
+   "n": 300,
+   "mean_ms": 81.2855887444069,
+   "p50_ms": 81.17013645824045,
+   "p90_ms": 81.874770950526,
+   "p99_ms": 82.77098000282422,
+   "fps": 12.302303710247877,
+   "peak_mem_MB": 384.15185546875,
+   "ref_boxes": 263,
+   "boxes": 263,
+   "matched": 1.0
+  },
+  {
+   "variant": "TensorRT FP16 (rfdetr_s_fp16.trt)",
+   "n": 300,
+   "mean_ms": 13.969783507442722,
+   "p50_ms": 13.92298098653555,
+   "p90_ms": 14.046700112521648,
+   "p99_ms": 14.888522662222385,
+   "fps": 71.58307066585728,
+   "peak_mem_MB": 197.86181640625,
+   "ref_boxes": 263,
+   "boxes": 263,
+   "matched": 1.0
+  }
+ ]
+}

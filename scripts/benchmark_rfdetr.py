@@ -56,11 +56,16 @@ def main() -> None:
     ap.add_argument("--frames", type=int, default=50)
     ap.add_argument("--warmup", type=int, default=30)
     ap.add_argument("--iters", type=int, default=300)
+    ap.add_argument("--engine", help="exported TensorRT engine (scripts/export_rfdetr_trt.py): timed against eager fp32 only")
+    ap.add_argument("--threads", type=int, default=8,
+                    help="torch CPU threads; the default 64 on this 128-core host makes pre/post-processing bimodal")
     ap.add_argument("--out", default="reports/tables/runtime_rfdetr")
     args = ap.parse_args()
 
     import torch
     import rfdetr
+
+    torch.set_num_threads(args.threads)
     from rfdetr import RFDETR
 
     metrics = json.loads((REPO_ROOT / "runs/d01_rfdetr_small_mix_v00/eval/mix_final_last_ema/metrics.json")
@@ -73,7 +78,12 @@ def main() -> None:
     model = RFDETR.from_checkpoint(str(REPO_ROOT / args.weights), trust_checkpoint=True)
     params = sum(p.numel() for p in model.model.model.parameters()) / 1e6
     variants = [("eager fp32", lambda: model)]
-    variants += [(f"predictor {n}", (lambda kw=kw: model.inference(**kw))) for n, kw in [
+    if args.engine:                       # the eager model stays first: it is the box reference
+        from rfdetr import RFDETRInference
+
+        variants.append((f"TensorRT FP16 ({Path(args.engine).name})",
+                         lambda: RFDETRInference(str(REPO_ROOT / args.engine), device="cuda:0")))
+    variants += [] if args.engine else [(f"predictor {n}", (lambda kw=kw: model.inference(**kw))) for n, kw in [
         ("fp32", {"compile": False, "dtype": torch.float32}),
         ("fp16", {"compile": False, "dtype": torch.float16}),
         ("fp16 cudagraph", {"compile": True, "batch_size": 1, "dtype": torch.float16})]]
@@ -118,7 +128,7 @@ def main() -> None:
     out.with_suffix(".json").write_text(json.dumps(res, indent=1))
     L = ["# RF-DETR runtime (`scripts/benchmark_rfdetr.py`)", "",
          (f"d01 RF-DETR-S `{Path(args.weights).name}`, {params:.1f} M parameters, 1280 input. "
-          f"{env['device_name']} · torch {env['torch']} · rfdetr {env['rfdetr']}. Batch 1, {len(frames)} SeaShips val "
+          f"{env['device_name']} · torch {env['torch']} · rfdetr {env['rfdetr']} · {args.threads} CPU threads. Batch 1, {len(frames)} SeaShips val "
           f"frames decoded in memory, {args.iters} timed calls after {args.warmup} warm-up; end-to-end = resize + "
           "forward + post-processing, CUDA-synchronised. 'Boxes kept' compares detections above the val threshold "
           f"{thr:.3f} with the eager fp32 path (the one scored), IoU >= 0.5."), "",
