@@ -29,3 +29,6 @@ Thumbs.db
 .vscode/
 .idea/
 
+
+# LaTeX working folder for the technical report (sources + build; not versioned)
+report/
