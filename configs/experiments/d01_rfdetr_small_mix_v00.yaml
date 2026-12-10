@@ -1,7 +1,7 @@
 # Final push (2026-12-10): RF-DETR Small (Apache-2.0, DINOv2 backbone) on the same SeaShips + SDS-vessel
 # mix as p00 (v00: horizontal/oblique SDS views), 1280 input, COCO-pretrained, short schedule sized to
-# fit a 6-hour budget (scripts/run_d01.sh). Checkpoint = RF-DETR's best on the combined val (COCO mAP,
-# EMA or base); threshold = max F1 on SeaShips val + SDS val; test once at the end (user-authorised).
+# fit a 7-hour budget from 01:17 UTC (scripts/run_d01.sh). Scored model = the LAST epoch's EMA weights
+# (user's choice); threshold = max F1 on SeaShips val + SDS val; test once at the end (user-authorised).
 name: d01_rfdetr_small_mix_v00
 data: configs/data/mix_v00.yaml
 class_agnostic: true
@@ -10,12 +10,12 @@ model:
   weights: rfdetr-small
   resolution: 1280                # model argument; divisible by 32
 train:                            # passed as-is to RFDETR.train()
-  epochs: 14                      # ~20 min each on the RTX 3090 (smoke-timed); run_d01.sh caps training at 5 h
+  epochs: 20                      # ~16.5 min each incl. val (measured); ends well inside run_d01.sh's 7 h budget
   batch_size: 4
   grad_accum_steps: 4             # effective batch 16
   lr: 1.0e-4
   num_workers: 8                  # 4K SDS frames: decoding is the bottleneck otherwise
-  checkpoint_interval: 1
+  checkpoint_interval: 100       # != 1: one last.ckpt overwritten per epoch, no 543 MB archive per epoch
   early_stopping: false
   progress_bar: tqdm
   tensorboard: true
