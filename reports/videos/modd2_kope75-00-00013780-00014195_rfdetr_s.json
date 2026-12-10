@@ -1,0 +1,14 @@
+{
+ "weights": "runs/d01_rfdetr_small_mix_v00/last_ema.pth",
+ "threshold": 0.35266,
+ "frames": 415,
+ "fps": 10.0,
+ "first": "data/extracted/MODD2_video_data_rectified/video_data/kope75-00-00013780-00014195/framesRectified/00013781L.jpg",
+ "last": "data/extracted/MODD2_video_data_rectified/video_data/kope75-00-00013780-00014195/framesRectified/00014195L.jpg",
+ "mean_latency_ms": 56.0071257537747,
+ "detections_per_frame": 1.3975903614457832,
+ "frames_with_detection": 403,
+ "tracks": 12,
+ "median_track_frames": 11.0,
+ "tracks_ge_10_frames": 6
+}

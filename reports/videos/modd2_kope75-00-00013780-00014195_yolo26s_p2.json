@@ -5,7 +5,7 @@
  "fps": 10.0,
  "first": "data/extracted/MODD2_video_data_rectified/video_data/kope75-00-00013780-00014195/framesRectified/00013781L.jpg",
  "last": "data/extracted/MODD2_video_data_rectified/video_data/kope75-00-00013780-00014195/framesRectified/00014195L.jpg",
- "mean_latency_ms": 15.437272569187074,
+ "mean_latency_ms": 15.398489951481482,
  "detections_per_frame": 0.9132530120481928,
  "frames_with_detection": 338,
  "tracks": 9,

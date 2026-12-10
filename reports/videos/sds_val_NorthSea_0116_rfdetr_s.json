@@ -1,0 +1,14 @@
+{
+ "weights": "runs/d01_rfdetr_small_mix_v00/last_ema.pth",
+ "threshold": 0.35266,
+ "frames": 120,
+ "fps": 4.0,
+ "first": "data/processed/seadronessee/images/7386.jpg",
+ "last": "data/processed/seadronessee/images/7505.jpg",
+ "mean_latency_ms": 83.73314959268707,
+ "detections_per_frame": 2.0833333333333335,
+ "frames_with_detection": 106,
+ "tracks": 45,
+ "median_track_frames": 4.0,
+ "tracks_ge_10_frames": 9
+}

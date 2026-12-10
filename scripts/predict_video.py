@@ -8,6 +8,9 @@ or a list file. The operating threshold is the run's val-selected one (`--metric
         --frames-dir data/extracted/MODD2_video_data_rectified/<seq>/frames --glob '*L.jpg' \\
         --fps 10 --track --out reports/videos/modd2_<seq>_p00.mp4 --stills 3
 
+RF-DETR checkpoints (`.pth`) run through RF-DETR's FP16 predictor and are tracked by the same ByteTrack
+settings (`mtd.infer.track`); run them with `uv run --extra detr`.
+
 Writes the mp4, <out>.json (frames, latency, detections and track statistics) and, with --stills N,
 N evenly spaced annotated frames to reports/samples/.
 """
@@ -17,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import time
 import sys
 import tempfile
 from collections import Counter
@@ -28,6 +32,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from mtd.infer.track import ByteTrackBoxes
 from mtd.utils.config import REPO_ROOT
 from mtd.viz.video import draw_frame, ffmpeg_cmd, natural_sorted, output_size, tracker_config
 
@@ -63,14 +68,23 @@ def main() -> None:
     ap.add_argument("--stills", type=int, default=0, help="save N annotated frames to reports/samples/")
     args = ap.parse_args()
 
-    from ultralytics import YOLO
-
     thr = args.threshold if args.threshold is not None else json.loads(Path(args.metrics).read_text())["threshold"]
     paths = frame_paths(args)
     if not paths:
         raise SystemExit("no frames")
-    model = YOLO(args.weights)
-    label = args.label or Path(args.weights).parent.parent.name.split("_")[0]
+    rfdetr = args.weights.endswith(".pth")
+    if rfdetr:
+        import torch
+        from rfdetr import RFDETR
+
+        model = RFDETR.from_checkpoint(args.weights, trust_checkpoint=True).inference(
+            compile=False, dtype=torch.float16)
+    else:
+        from ultralytics import YOLO
+
+        model = YOLO(args.weights)
+    run = Path(args.weights).parent if rfdetr else Path(args.weights).parent.parent
+    label = args.label or run.name.split("_")[0]
     first = cv2.imread(str(paths[0]))
     h, w = first.shape[:2]
     out = Path(args.out)
@@ -78,8 +92,10 @@ def main() -> None:
     banner_h = draw_frame(first, np.zeros((0, 4)), np.zeros(0), banner="x").shape[0] - h
     ow, oh = output_size(w, h + banner_h, args.max_width)
     proc = subprocess.Popen(ffmpeg_cmd(str(out), ow, oh, args.fps), stdin=subprocess.PIPE)
-    tracker = None
-    if args.track:
+    tracker = rf_tracker = None
+    if args.track and rfdetr:
+        rf_tracker = ByteTrackBoxes(thr)
+    elif args.track:
         tracker = Path(tempfile.mkdtemp()) / "bytetrack_op.yaml"
         tracker.write_text(yaml.safe_dump(tracker_config(thr)))
     still_at = set(np.linspace(0, len(paths) - 1, args.stills).round().astype(int)) if args.stills else set()
@@ -89,18 +105,30 @@ def main() -> None:
         if img.shape[:2] != (h, w):
             img = cv2.resize(img, (w, h))
         kw = {"imgsz": args.imgsz, "verbose": False, "quantize": 16}
-        if tracker:
+        ids = None
+        if rfdetr:
+            t0 = time.perf_counter()
+            d = model.predict(img[:, :, ::-1].copy(), threshold=thr / 2 if rf_tracker else thr,
+                              include_source_image=False)
+            d = d[0] if isinstance(d, list) else d
+            boxes, scores = np.asarray(d.xyxy, float), np.asarray(d.confidence, float)
+            if rf_tracker:
+                boxes, scores, ids = rf_tracker.update(boxes, scores, img)
+                track_len.update(ids.tolist())
+            ms = (time.perf_counter() - t0) * 1000
+        elif tracker:
             r = model.track(img, persist=True, tracker=str(tracker), conf=thr / 2, **kw)[0]
         else:
             r = model.predict(img, conf=thr, **kw)[0]
-        b = r.boxes
-        boxes, scores = b.xyxy.cpu().numpy(), b.conf.cpu().numpy()
-        ids = b.id.cpu().numpy().astype(int) if tracker and b.id is not None else None
-        if tracker:                                   # show confirmed tracks only
-            keep = np.ones(len(boxes), bool) if ids is not None else np.zeros(len(boxes), bool)
-            boxes, scores = boxes[keep], scores[keep]
-            track_len.update(ids.tolist() if ids is not None else [])
-        ms = sum(r.speed.values())
+        if not rfdetr:
+            b = r.boxes
+            boxes, scores = b.xyxy.cpu().numpy(), b.conf.cpu().numpy()
+            ids = b.id.cpu().numpy().astype(int) if tracker and b.id is not None else None
+            if tracker:                               # show confirmed tracks only
+                keep = np.ones(len(boxes), bool) if ids is not None else np.zeros(len(boxes), bool)
+                boxes, scores = boxes[keep], scores[keep]
+                track_len.update(ids.tolist() if ids is not None else [])
+            ms = sum(r.speed.values())
         lat.append(ms)
         n_det.append(len(boxes))
         banner = f"{label} | thr {thr:.2f} | {p.parent.name}/{p.name} | {ms:.0f} ms"
