@@ -56,6 +56,50 @@ def export_roboflow(processed: str | Path, out: str | Path, class_agnostic: bool
     return out
 
 
+MIX_LISTS = {"train": ("seaships_train", "sds_train"), "valid": ("seaships_val", "sds_val")}
+
+
+def _yolo_label(image: Path) -> Path:
+    return image.parent.parent / "labels" / f"{image.stem}.txt"
+
+
+def export_roboflow_mix(mix_dir: str | Path, out: str | Path) -> Path:
+    """Roboflow COCO folder (train/ + valid/, never test) from a mix's image lists (D12): SeaShips
+    and SDS-vessel images with their YOLO labels, one class `vessel`; file names get the list's
+    source as a prefix (seaships_, sds_) so the two datasets cannot collide."""
+    from PIL import Image
+
+    mix_dir, out = Path(mix_dir), Path(out)
+    for split, lists in MIX_LISTS.items():
+        d = out / split
+        d.mkdir(parents=True, exist_ok=True)
+        images, anns = [], []
+        for lst in lists:
+            src = lst.split("_")[0]
+            for line in (mix_dir / f"{lst}.txt").read_text().splitlines():
+                if not line.strip():
+                    continue
+                img = Path(line.strip())
+                with Image.open(img) as im:
+                    w, h = im.size
+                name = f"{src}_{img.name}"
+                _link(img, d / name)
+                iid = len(images) + 1
+                images.append({"id": iid, "file_name": name, "width": w, "height": h})
+                lab = _yolo_label(img)
+                for ln in (lab.read_text().splitlines() if lab.exists() else []):
+                    if not ln.strip():
+                        continue
+                    cx, cy, bw, bh = (float(v) for v in ln.split()[1:5])
+                    box = [(cx - bw / 2) * w, (cy - bh / 2) * h, bw * w, bh * h]
+                    anns.append({"id": len(anns) + 1, "image_id": iid, "category_id": 1, "bbox": box,
+                                 "area": box[2] * box[3], "iscrowd": 0})
+        coco = {"images": images, "annotations": anns,
+                "categories": [{"id": 1, "name": "vessel", "supercategory": "vessel"}]}
+        (d / "_annotations.coco.json").write_text(json.dumps(coco))
+    return out
+
+
 def train_kwargs(exp: dict, dataset_dir: str | Path, run_dir: str | Path) -> dict:
     train = dict(exp.get("train") or {})
     clash = [k for k in OWNED if k in train]
@@ -69,10 +113,14 @@ def train(exp: dict, run_dir: Path, processed: Path) -> Path:
     import rfdetr
 
     agnostic = bool(exp.get("class_agnostic", True))
-    rf = export_roboflow(processed, processed / ("rfdetr_agnostic" if agnostic else "rfdetr"),
-                         agnostic)
+    if (processed / "seaships_train.txt").exists():          # a SeaShips + SDS mix (D12)
+        rf = export_roboflow_mix(processed, processed / "rfdetr")
+    else:
+        rf = export_roboflow(processed, processed / ("rfdetr_agnostic" if agnostic else "rfdetr"),
+                             agnostic)
     n_cls = len(json.loads((rf / "train" / "_annotations.coco.json").read_text())["categories"])
-    model = getattr(rfdetr, variant_class_name(exp["model"]["weights"]))(num_classes=n_cls)
+    extra = {k: exp["model"][k] for k in ("resolution",) if k in exp["model"]}   # model, not train, args
+    model = getattr(rfdetr, variant_class_name(exp["model"]["weights"]))(num_classes=n_cls, **extra)
     model.train(**train_kwargs(exp, rf, run_dir))
     return best_weights(run_dir)
 

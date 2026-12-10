@@ -82,6 +82,7 @@ def main() -> None:
     ap.add_argument("--weights", required=True)
     ap.add_argument("--final", action="store_true", help="allow the held-out test splits")
     ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--table", default="reports/tables/test_final.md", help="markdown output")
     args = ap.parse_args()
     check_split_access("test", args.final)
 
@@ -111,7 +112,7 @@ def main() -> None:
     e00_path = repo_path("runs/e00_yolo26s_1280/eval/test/metrics.json")
     e00 = json.loads(e00_path.read_text()) if e00_path.exists() else None
     md = to_markdown(res, e00)
-    repo_path("reports/tables/test_final.md").write_text(md)
+    repo_path(args.table).write_text(md)
     print(md)
 
 

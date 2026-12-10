@@ -176,7 +176,8 @@ def main() -> None:
         parts = {p: load_part(p, 1, args.limit) for p in PARTS}
         t0 = time.time()
         out = run_dir / "eval" / f"mix_final_{Path(weights).stem}"
-        row = score(exp, weights, parts, args.batch, sds_tiles=True, save_dir=out)
+        tiles = exp["model"]["framework"] == "ultralytics"     # native tiling is Ultralytics-only
+        row = score(exp, weights, parts, args.batch, sds_tiles=tiles, save_dir=out)
         (out / "metrics.json").write_text(json.dumps(
             {"experiment": exp["name"], "weights": str(weights), "mods": "all frames",
              "threshold_source": "max F1 on SeaShips val + SDS val (vessels)",
