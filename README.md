@@ -3,7 +3,7 @@
 Detection of small, distant and low-contrast maritime vessels in coastal RGB imagery and video.
 Primary dataset: SeaShips(7000). External generalisation check: MODS.
 
-> Status: scaffolding. Approach, results and run instructions will be filled in as the work lands.
+> Status: results below; the technical report (`reports/technical_report.md`) is in progress.
 
 ## Setup
 
@@ -183,4 +183,78 @@ Method and checks: `reports/tables/split_seaships.md`.
 
 ## Results
 
-_TBD — see `reports/technical_report.md`._
+**Final model:** YOLO26s with a P2 (stride-4) head, class-agnostic `vessel`, 1280 input, trained on
+SeaShips train + SeaDronesSee (SDS) vessels from horizontal and oblique drone views, with haze,
+contrast and blur augmentation; checkpoint of epoch 50 (`runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`),
+confidence threshold 0.271. Checkpoint and threshold were chosen on SeaShips val + SDS val only
+(max F1, D18); each test split was scored once at the end (R9). Full history: `docs/decision_log.md`.
+
+### Held-out test (`reports/tables/test_final.md`)
+
+| model | test set | AP@0.5:0.95 | AP@0.5 | P | R | F1 | FP / FN |
+|---|---|---|---|---|---|---|---|
+| **final (p00, epoch 50)** | SeaShips test, 1,114 images, 1,393 ships | **0.701** | 0.951 | 0.919 | 0.951 | 0.935 | 117 / 68 |
+| SeaShips-only baseline (e00) | SeaShips test | 0.696 | 0.960 | 0.940 | 0.953 | 0.946 | 85 / 66 |
+| **final (p00, epoch 50)** | SDS test (vessels), 1,616 images, 2,998 vessels | **0.548** | 0.869 | 0.946 | 0.808 | 0.872 | 139 / 575 |
+
+By target size (√area; native pixels, and at the 1280 network input for SDS's 4K frames):
+
+| test set | AP tiny / small / medium / large | recall tiny / small / medium / large |
+|---|---|---|
+| SeaShips (no tiny or small ships) | – / – / 0.652 / 0.705 | – / – / 0.969 / 0.950 |
+| SDS, native size bins | 0.263 / 0.352 / 0.479 / 0.665 | (n = 2) / 0.439 / 0.804 / 0.955 |
+| SDS, size at the 1280 input | | **0.598** / 0.809 / 0.953 / 1.000 (n = 1,018 / 544 / 1,331 / 105) |
+
+- Small-vessel training did not cost SeaShips accuracy (AP 0.701 vs 0.696; slightly lower precision).
+- **Overall mAP hides small-target failure:** the SeaShips-only baseline scores AP50 0.96 on SeaShips
+  but finds **0%** of tiny and small SDS vessels (recall 0.21 overall, R2). The final model finds 60% of
+  vessels under 16 px at the network input on SDS test (84% on val).
+- SDS test is lower than val because its 9 videos contain twice as many near-horizontal shots
+  (distant vessels on the horizon: recall 0.64 vs 0.91 on val) and a top-down view not trained on (R9).
+
+### Model comparison on val (combined SeaShips val + SDS val; D18)
+
+| model | what changes | thr | val AP / F1 | SeaShips AP | SDS R | SDS tiny / small R (1280 input) |
+|---|---|---|---|---|---|---|
+| e00 | SeaShips only, 1280 | 0.064 | 0.279 / 0.570 | 0.680 | 0.209 | 0.000 / 0.138 |
+| e01 | SeaShips only, 640 (R1) | – | – | 0.663 | – | – |
+| v00 | + SDS vessels (horizontal and oblique views), 15 epochs | 0.387 | 0.594 / 0.913 | 0.624 | 0.883 | 0.631 / 0.887 |
+| **p00 epoch 50** | + P2 head, haze/contrast/blur, 50 epochs | 0.271 | **0.621 / 0.942** | 0.679 | 0.936 | **0.839 / 0.939** |
+| p00 epoch 100 | same, end of schedule (overfits the SDS videos, R4) | 0.190 | 0.601 / 0.919 | 0.668 | 0.895 | 0.664 / 0.894 |
+
+### Errors (`reports/tables/errors_test.md`, crop sheets in `reports/figures/errors/`, R11)
+
+- **Misses dominate.** On SDS test, misses outnumber false alarms 4:1. 89% of misses are tiny or small at
+  the network input, and three of the 9 test videos hold 88% of them: distant sailboats on the horizon, a
+  washed-out overcast horizon, and a top-down view. On SeaShips the few misses are ships in tight groups boxed differently from the
+  annotation.
+- **False alarms are not waves or glare.** On SeaShips they are mostly real but unlabelled boats or parts
+  of ships. On SDS they are people in the water (swimmers in life jackets, life rings: 35%) and buoys.
+  Sun glare and port cranes gave none in the MODD2 video (R8). About 0.1 false alarms per image.
+- Operating point: threshold at max F1 on val. Recall-oriented settings are a deployment choice
+  (a missed vessel usually costs more than an operator dismissing a false alarm).
+
+### Generalisation to other cameras (MODS, MODD2; never trained on, never used for a choice)
+
+MODS (7,754 frames from a small boat in a marina and bay, 26,657 ships) is the hard external check:
+final model AP50 0.159, precision 0.68, recall 0.105 (R5, R6, D18). Most misses are boats moored against quays and
+shorelines at eye level, a scene type neither training set shows; a COCO-pretrained detector finds 2–10×
+more of them, so the gap is training-data coverage, not target size. MODS also boxes only the hull:
+with a matching rule that accepts the taller whole-vessel box, the final model's precision rises from 0.68
+to 0.83 but recall only from 0.105 to 0.128 (`reports/tables/matching_check_final.md`). On MODD2 video the final model misses more eye-level boats
+than the earlier v00 model (R8).
+
+### Runtime (RTX 3090, batch 1, 1920×1080 frames, end to end; `reports/tables/runtime*.md`, R7, R10)
+
+| final model, 1280 input | ms / frame | FPS | accuracy on val |
+|---|---|---|---|
+| PyTorch FP16 | 15.3 | 65 | reference |
+| **TensorRT FP16** | **8.9** | **112** | unchanged |
+| TensorRT INT8 | 7.4 | 135 | SeaShips AP −0.02 |
+| PyTorch FP32 on CPU (AMD EPYC 7B12) | 198 | 5 | – |
+
+### Visual results
+
+Demo videos with ByteTrack ids at the operating threshold: `reports/videos/` (MODD2 sequences at 10 fps;
+an SDS val drone clip). Stills: `reports/samples/`. Error crops: `reports/figures/errors/`,
+`reports/figures/mods_errors/`. Interactive browsing: FiftyOne (above).

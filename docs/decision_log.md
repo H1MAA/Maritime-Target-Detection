@@ -510,3 +510,26 @@ Chosen on the combined val (SeaShips val + SDS val) only; MODS columns are shown
 - **FP16 TensorRT is the deployment choice:** 1.7× end to end (112 FPS at 1280) with no accuracy change. INT8 adds 1.5 ms more and costs 0.02 SeaShips AP (box tightness); its calibration used val images, so its val score is slightly optimistic. INT8 would need calibration on train frames (or QAT) before use.
 - **The 3.2 ms CPU letterbox now dominates** at 1280 (36% of FP16's 8.9 ms): moving pre-processing to the GPU (or DeepStream / a CUDA resize) is the next speed-up. At 640, FP16 runs 214 FPS, but 640 loses small targets (R1).
 - Not measured: Jetson / edge hardware, multi-stream batching, DLA.
+
+## R11 · Error analysis on SeaShips test and SDS test, final model (2026-12-10)
+`scripts/analyze_errors.py` (`src/mtd/eval/errors.py`) on `runs/p00_yolo26s_p2_mix_v00/eval/test_final_epoch49`, threshold 0.271, IoU 0.5 → `reports/tables/errors_test.md`, `reports/tables/errors_{seaships,sds}_test.csv` (every error, for tagging), crop sheets `reports/figures/errors/{seaships,sds}_test_{fp,fn}.jpg` (random 30 each, seed 0; error box red, other detections orange, GT vessels cyan, non-vessel GT yellow). Test was already scored (R9); nothing here feeds back into the model.
+
+**Counts.**
+
+| | FP (per image) | FP causes | FN | FN never proposed / below threshold |
+|---|---|---|---|---|
+| SeaShips test (1,114 img) | 117 (0.11) | localisation 66, background 51 | 68 (2 medium, 66 large) | 43 / 25 |
+| SDS test (1,616 img) | 139 (0.09) | localisation 53, swimmer 48, background 28, buoy 10 | 575 (at 1280 input: 409 tiny, 104 small, 62 medium) | 296 / 279 |
+
+**What the sheets show** (by eye on the random samples; counts are of the sample):
+- **SeaShips FP:** of 16 `background` FPs, 12 are real vessels that are not labelled (small boats by the shore or beside a big ship, ships cut off at the frame edge) and 4 are a part of a larger labelled ship (the hull of a crane barge). None is a wave, wake, glare or shore structure. `localisation` FPs are boxes that split one ship or merge two moored side by side. SeaShips labels the main ships of a frame, so part of its "FP" is label incompleteness.
+- **SeaShips FN:** large ships in groups, mostly one recording of fishing boats moored side by side: the model boxes the group or a different split than the annotator (an FN plus a `localisation` FP for the same boats), ships behind another ship, ships cut off at the edge. These are box-grouping errors on targets the model does see, not missed targets.
+- **SDS FP:** people in the water (swimmers in life jackets, holding orange life rings or yellow rescue boards: 35% of FPs, scores up to 0.8) and the red channel buoy. Several `localisation`/`background` FPs are correct boats whose GT box is offset from the boat (annotation drift in a few SDS videos).
+- **SDS FN:** 88% in three of the 9 test videos: **47% (268) in NorthSea_Fri_DJI_0110**, a horizontal view of distant sailboats on the horizon (tiny after the 3× downscale; a sail shape seen in no training set); 21% (120) in DJI_0032, an overcast, washed-out horizon; 21% (118) in NorthSea_Sat_DJI_0131, mostly a nadir view (not trained on, D12). 89% of all SDS test misses are tiny or small at the 1280 input. In the sample: 16 distant sailboats, 8 white boats faded in haze (some with offset GT), 3 red mooring buoys labelled `boat` (the same buoy type is labelled `buoy` elsewhere: label noise), 2 close jetskis with riders (localisation).
+
+**Conclusions for the report.**
+- The brief's confusers (waves, glare, wakes, shore structures, birds) are **not** where the final model's false alarms come from on SeaShips or SDS: FPs are unlabelled real vessels, grouping disagreements, and people/rescue gear in the water. On MODD2 sun glare and port cranes produced no false alarm (R8).
+- **The dominant error is missed distant vessels near the horizon** (SDS horizontal views, MODS/MODD2 eye level), plus vessel types missing from training (sailboats). Highest-impact next change: more horizon-view and eye-level training data with small craft and sailboats (D15 options A/D), and native-resolution tiling of the horizon band (on SDS val, 1280 tiles raise tiny recall 0.839 → 0.882 but lower small/medium recall and AP 0.592 → 0.570, so it needs tuning, e.g. tiling only the band around the horizon).
+- Label quality limits the measurable precision on SeaShips (unlabelled small boats) and recall on SDS (offset boxes, buoys labelled as boats); a production dataset needs a labelling pass on these cases.
+
+**Final model on MODS under the matching rules** (`reports/tables/matching_check_final.md`, all frames, threshold 0.271): IoU 0.5 AP 0.154, P 0.681, R 0.105, FP 1,309; hull rule AP 0.234, P 0.833, R 0.128, FP 685. Same pattern as v00 (R5): the box convention explains the precision gap, not the recall gap.
