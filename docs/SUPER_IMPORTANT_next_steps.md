@@ -1,29 +1,20 @@
-# ⚠️ SUPER IMPORTANT: project state and the next step to take (2026-12-07)
+# ⚠️ SUPER IMPORTANT: project state and the next step to take (updated 2026-12-10)
 
 Read this first when you come back. It records where the work stopped, what exists where, the
 data facts behind the next decision, and the exact next step. Details are in
-`docs/decision_log.md` (D1–D11, F1, R1–R2) and `notebooks/01_data_overview.ipynb`. What the brief
+`docs/decision_log.md` (D1–D18, F1–F2, R1–R11) and `notebooks/01_data_overview.ipynb`. What the brief
 requires, and how far each deliverable is, is in §7.
 
 ---
 
-## 1 · Where we stopped (updated 2026-12-08, evening)
+## 1 · Where we stopped (updated 2026-12-10)
 
-- **Approach chosen:** joint SeaShips + SDS vessel training, then a P2 head. Data facts: F2. Runs: D12. Protocol: D13. Build notes: D14. Design: `docs/superpowers/specs/2026-12-08-small-vessel-runs-design.md`.
-- **Built and tested:**
-  - the mixes (`scripts/prepare_mixes.py`);
-  - `train.py --stop-after/--resume`;
-  - the per-epoch watcher with TensorBoard (`scripts/watch_epochs.py`);
-  - the launch scripts `scripts/run_probes.sh` and `scripts/run_p00.sh`, which the user starts in tmux;
-  - `scripts/compare_runs.py`.
-- **Done tonight:** h00/v00 probes (R3); **v00 is the chosen mix**. Appearance test (R3): MODS misses are context and appearance, not size.
-- **p00 done (R4):** P2 on v00 with haze/contrast/blur, 100 epochs. Small-vessel and MODS scores peak around epoch 50, then the model memorises the SDS training videos (train-vs-val check). Choose epoch 50 (`epoch49.pt`) by combined val; its full final score is not run yet.
-- **FiftyOne (D16)** is serving e00, h00, v00 and p00 on the portal (port 10100).
-- **Next (2026-12-09):**
-  1. Full final score of p00 epoch 50 (`watch_epochs.py --final --weights runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`).
-  2. Probe option A (far-field SeaShips composites + far-field SS val) with C, against v00 (D15), and consider thinning SDS frames (R4).
-  3. Resume the winner for about 50 epochs, choosing the checkpoint by val (R4); optionally the two-stage row (D13).
-  4. Deliverables (§7): error analysis, latency benchmark, demo video, README results, technical report.
+- **Final model (D18):** p00 = YOLO26s + P2 head on SeaShips + SDS vessels (v00 mix) with haze/contrast/blur, **epoch 50** (`runs/p00_yolo26s_p2_mix_v00/weights/epoch49.pt`), threshold **0.271**, chosen on combined val only.
+- **Held-out test scored once (R9, user-authorised 2026-12-09):** SeaShips test AP 0.701 / AP50 0.951 / F1 0.935 (e00: 0.696 / 0.960 / 0.946); SDS test AP50 0.869, R 0.808, tiny R at 1280 input 0.598. Do not rescore (`score_test.py` refuses).
+- **Done since 12-08:** MODS diagnosis, matching rules, class mismatch, missed-ship breakdown (R5, R6); runtime PyTorch and TensorRT (R7, R10: FP16 engine 8.9 ms / 112 FPS at 1280, lossless); demo videos on MODD2 + SDS val with ByteTrack (R8, `reports/videos/`); error analysis with crop sheets on SeaShips/SDS test (R11); README Results section.
+- **Remaining (no GPU needed):** technical report (`reports/technical_report.md` is a stub); README approach + assumptions; operating-point table (P/R/FP-per-image at 3 thresholds from saved val predictions).
+- **Optional, needs GPU (or slow CPU):** robustness sweep (val under haze / glare / blur / noise / shift).
+- **Not done, report as limitations:** P2 vs augment confound (D15), single seed, RF-DETR not run, no relabelled MODS sample, SDS label noise (R11), no edge hardware.
 - **Deadline: Thursday 2026-12-10.**
 
 ## 2 · What survives a lost machine
@@ -34,7 +25,9 @@ git is lost if it is destroyed.
 | what | where it lives now | how to get it back |
 |---|---|---|
 | code, configs, tests, splits, decision log, this file, notebook | **GitHub** (`main`, pushed 2026-12-07) | `git clone` |
-| `runs/` (e00/e01 weights `best.pt`, all eval outputs incl. the SeaShips test run, logs) | **Google Drive** (copied by the user, 2026-12-07) | copy back to `runs/` |
+| `runs/` (all weights incl. every 5th p00 epoch, TensorRT engines, all eval outputs and predictions, logs) | **Google Drive** (user sync; last full copy 2026-12-07, re-sync after 2026-12-10) | copy back to `runs/` |
+| off-GPU bundle (2026-12-10): `runs/` eval outputs + predictions + logs + final weights (e00/e01/h00/v00/p00 ep50), `data/processed/*/annotations` + `images.csv`/`boxes.csv` (455 MB) | `/workspace/cvod01_offgpu_bundle.tar.gz` → **sync to Drive** | `tar -xzf` in the repo root |
+| demo videos, error sheets, tables, figures | **GitHub** (`reports/`) | `git clone` |
 | raw / extracted / processed data | nowhere (not versioned) | rebuild, see below |
 
 **Rebuild on a fresh machine:**
@@ -50,7 +43,9 @@ uv run python scripts/prepare_data.py --config configs/data/mods.yaml   # no spl
 uv run pytest -q                                      # 176 passed on 2026-12-07
 ```
 
-Then restore `runs/` from Drive. Cross-dataset evals need `runs/<exp>/eval/val/threshold.json`
+Then restore `runs/` from Drive (or extract the off-GPU bundle).
+
+**CPU-only machine:** `uv sync` pulls torch from the CUDA 13.2 index (Windows/Linux x86 wheels exist and fall back to CPU; there are none for macOS, where `[tool.uv.sources]` would need a CPU index). Report writing, README, tables and figures from saved predictions need no GPU and no images except for new crops. Cross-dataset evals need `runs/<exp>/eval/val/threshold.json`
 (e00: 0.33545, e01: 0.505) as well as the weights.
 
 ## 3 · What is done
@@ -104,7 +99,7 @@ Nothing was selected on it. Any later model choice must still be justified on va
 6. **Compute so far is small:** e00/e01 trained (3.0 h and 1.3 h). An SDS epoch costs about 3 min at
    full frame and 20–25 min tiled.
 
-## 6 · ➡️ NEXT STEP: choose the approach (scope is settled, see D11)
+## 6 · Approach choice (decided 2026-12-08: joint SeaShips + SDS vessels, then P2; kept for history)
 
 **Settled on 2026-12-07 from the brief (CVOD01.pdf, not in git) and the user:**
 - **Target:** class-agnostic **vessels**. The brief says "maritime vessels / relevant sea targets in
@@ -188,6 +183,21 @@ C, get it approved, then plan.
 cause; simulated far-field SeaShips val (downscaled frames); RF-DETR comparison.
 
 ## 7 · What the brief (CVOD01) requires, and where we stand
+
+**Deliverable status on 2026-12-10** (the tables below are the 2026-12-07 snapshot, kept for history):
+
+| # | deliverable | status |
+|---|---|---|
+| 1 | repository | done: 244 tests; data → split → train → eval → test → export → video scripts |
+| 2 | README | Results done; approach + assumptions still to write |
+| 3 | technical report | **to write** (stub); source = decision log |
+| 4 | P, R, F1, mAP@0.5, mAP@0.5:0.95, by size | done: val (D18), test (R9), `reports/tables/test_final.md` |
+| 5 | error analysis with FP/FN examples | done: R5, R6, R11, `reports/figures/errors/`, `reports/figures/mods_errors/` |
+| 6 | sample images + video | done: `reports/videos/` (6 MODD2 + 1 SDS clip, ByteTrack), `reports/samples/` |
+| 7 | runtime | done: R7 (PyTorch GPU/CPU), R10 (TensorRT FP32/FP16/INT8) |
+| bonus | tracking | done in the videos (ByteTrack at the operating threshold) |
+| req 3 | robustness across variation | partial: augmentations (D15), haze probe (R5), glare clip (R8); no perturbation sweep |
+
 
 The PDF is kept outside git (`.gitignore`: `docs/assignment/*.pdf`). This section transcribes its
 requirements so the work can continue without it. Status as of 2026-12-07.
