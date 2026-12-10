@@ -161,6 +161,8 @@ uv run python scripts/operating_points.py --scored $S                    # thres
 uv run python scripts/robustness_test.py                                 # haze, blur, noise, low light
 uv run python scripts/render_samples.py   --scored $S --part seaships sds --n 3 --min-gt 2 \
     --label "<model name>" --out reports/samples/<name>.jpg              # prediction grid
+uv run python scripts/render_samples.py   --scored $S --part mods --split val --n 1 --min-gt 5 \
+    --pick most-missed --zoom --label "<model name>" --out reports/samples/<name>.jpg   # worst MODS frame + zoom
 # latency (idle GPU): YOLO models, then RF-DETR
 uv run python scripts/benchmark.py --models <name>=<weights.pt> --imgsz 1280
 uv run --extra detr python scripts/benchmark_rfdetr.py --weights <last_ema.pth>
@@ -203,16 +205,22 @@ frames shrink about 3×); tiny = under 16 px.
 
 ### Held-out test (`reports/tables/test_final.md`, `test_final_d01.md`)
 
-| model | test set | AP | AP50 | P | R | F1 | false alarms / misses |
-|---|---|---|---|---|---|---|---|
-| RF-DETR-S | SeaShips, 1,114 images, 1,393 ships | **0.765** | **0.978** | 0.934 | **0.971** | **0.952** | 96 / 40 |
-| YOLO26s-P2 | SeaShips | 0.701 | 0.951 | 0.919 | 0.951 | 0.935 | 117 / 68 |
-| YOLO26s, SeaShips-only baseline | SeaShips | 0.696 | 0.960 | 0.940 | 0.953 | 0.946 | 85 / 66 |
-| RF-DETR-S | SDS, 1,616 images, 2,998 vessels | **0.616** | **0.929** | 0.959 | **0.893** | **0.925** | 115 / 322 |
-| YOLO26s-P2 | SDS | 0.548 | 0.869 | 0.946 | 0.808 | 0.872 | 139 / 575 |
+**SeaShips test** (1,114 images, 1,393 ships; no tiny or small ships)
 
-SDS test recall by size at the 1280 input (tiny / small / medium / large; n = 1,018 / 544 / 1,331 / 105):
-RF-DETR-S 0.812 / 0.833 / 0.970 / 1.000; YOLO26s-P2 0.598 / 0.809 / 0.953 / 1.000.
+| model | AP | AP50 | precision | recall | F1 | false alarms | misses |
+|---|---|---|---|---|---|---|---|
+| RF-DETR-S | **0.765** | **0.978** | 0.934 | **0.971** | **0.952** | 96 | 40 |
+| YOLO26s-P2 | 0.701 | 0.951 | 0.919 | 0.951 | 0.935 | 117 | 68 |
+| YOLO26s, SeaShips-only baseline | 0.696 | 0.960 | 0.940 | 0.953 | 0.946 | 85 | 66 |
+
+**SeaDronesSee test** (1,616 images, 2,998 vessels)
+
+| model | AP | AP50 | precision | recall | F1 | false alarms | misses | recall tiny / small / medium / large |
+|---|---|---|---|---|---|---|---|---|
+| RF-DETR-S | **0.616** | **0.929** | 0.959 | **0.893** | **0.925** | 115 | 322 | **0.812** / 0.833 / 0.970 / 1.000 |
+| YOLO26s-P2 | 0.548 | 0.869 | 0.946 | 0.808 | 0.872 | 139 | 575 | 0.598 / 0.809 / 0.953 / 1.000 |
+
+Size bins at the 1280 input: n = 1,018 / 544 / 1,331 / 105 vessels.
 
 ### Model comparison on val
 
@@ -250,6 +258,13 @@ RF-DETR-S 0.812 / 0.833 / 0.970 / 1.000; YOLO26s-P2 0.598 / 0.809 / 0.953 / 1.00
 
 Most misses are boats moored against quays and shorelines at eye level, a scene type neither training
 set shows: the gap is training-data coverage, not target size.
+
+<p align="center">
+  <img src="reports/samples/mods_missed_rfdetr_s.jpg" width="98%"
+       alt="MODS frame: RF-DETR-S finds the close sailboat but misses the boats moored along the quay">
+</p>
+<p align="center"><sub>MODS frame with the most missed vessels for RF-DETR-S. Left: the close sailboat is
+found (orange); the boats moored along the quay (cyan labels) are not. Right: 3.3× zoom on the quay.</sub></p>
 
 ### Runtime (RTX 3090, batch 1, 1920×1080 frames, end to end; `reports/tables/runtime*.md`)
 
